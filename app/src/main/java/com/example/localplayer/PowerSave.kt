@@ -15,7 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Режим энергоэффективности. По умолчанию — [OFF]: всё работает как обычно. */
+/** Power efficiency mode. The default is [OFF]: everything works as usual. */
 enum class PowerMode(@StringRes val label: Int, @StringRes val description: Int) {
     OFF(R.string.power_off, R.string.power_off_desc),
     MEDIUM(R.string.power_medium, R.string.power_medium_desc),
@@ -23,20 +23,20 @@ enum class PowerMode(@StringRes val label: Int, @StringRes val description: Int)
 }
 
 /**
- * Единая точка правды для энергосбережения.
+ * Single source of truth for power saving.
  *
- *  - [mode] — состояние Compose: интерфейс, который его читает, сам перерисуется при смене режима;
- *  - [intensiveNow] — то же значение для аудиопотока и сервиса (обычное volatile-поле, без обращения к снимкам Compose);
- *  - слушатели ([addListener]) нужны сервису воспроизведения: пересчитать громкость и маршрут звука.
+ *  - [mode] is Compose state: the UI that reads it redraws itself when the mode changes;
+ *  - [intensiveNow] is the same value for the audio thread and the service (a plain volatile field, no Compose snapshot access);
+ *  - listeners ([addListener]) are for the playback service: to recompute volume and audio route.
  *
- * Про WakeLock: во время воспроизведения в приложении нет ни WakeLock'ов, ни keepScreenOn, ни FLAG_KEEP_SCREEN_ON, а у
- * ExoPlayer не включён setWakeMode, поэтому экран и так гаснет во время игры. Единственное исключение — [StemService]:
- * пока создаются стемы, он держит частичную блокировку процессора (без неё при погашенном экране работа растягивается
- * в разы), а по окончании сразу отпускает.
+ * About WakeLock: during playback the app has no WakeLocks, no keepScreenOn and no FLAG_KEEP_SCREEN_ON, and
+ * ExoPlayer has no setWakeMode enabled, so the screen goes off during playback anyway. The only exception is [StemService]:
+ * while stems are being created it holds a partial CPU wake lock (without it, with the screen off the work slows down
+ * several times over) and releases it right when done.
  */
 object PowerSave {
 
-    /** Максимальная громкость плеера в интенсивном режиме (доля от обычной). */
+    /** Maximum player volume in intensive mode (a fraction of normal). */
     const val VOLUME_CAP = 0.4f
 
     private val state = mutableStateOf(PowerMode.OFF)
@@ -51,36 +51,36 @@ object PowerSave {
     var reduceNow = false
         private set
 
-    /** Текущий режим (читается в Compose). */
+    /** Current mode (read in Compose). */
     val mode: PowerMode get() = state.value
 
-    /** Средний или интенсивный: анимации урезаны. Читается в Compose и в обычном коде. */
+    /** Medium or intensive: animations are cut down. Read in Compose and in regular code. */
     val reduceMotion: Boolean get() = state.value != PowerMode.OFF
 
-    /** Интенсивный режим (читается в Compose). */
+    /** Intensive mode (read in Compose). */
     val intensive: Boolean get() = state.value == PowerMode.INTENSIVE
 
-    /** Ограничение громкости плеера: 1 — без ограничения. */
+    /** Player volume limit: 1 means no limit. */
     val volumeCap: Float get() = if (intensiveNow) VOLUME_CAP else 1f
 
-    /** Как часто (мс) обновлять индикаторы прогресса и подсветку строки текста; 0 — на каждом кадре, как раньше. */
+    /** How often (ms) to update progress indicators and the lyrics line highlight; 0 means every frame, as before. */
     fun progressTickMs(): Long = when (mode) {
         PowerMode.OFF -> 0L
         PowerMode.MEDIUM -> 250L
         PowerMode.INTENSIVE -> 1000L
     }
 
-    /** Период опроса позиции для синхронного текста песни. */
+    /** Position polling period for synced lyrics. */
     fun lyricsTickMs(): Long = when (mode) {
         PowerMode.OFF -> 100L
         PowerMode.MEDIUM -> 150L
         PowerMode.INTENSIVE -> 300L
     }
 
-    /** Сколько страниц библиотеки собирать заранее (по бокам от текущей). */
-    // В обычном режиме собираем все четыре страницы заранее: иначе при переходе через несколько вкладок
-    // (например, «Плейлисты» → «Треки») тяжёлая страница собирается прямо во время прохода мимо «Очередей»
-    // и анимация дёргается.
+    /** How many library pages to build ahead (on both sides of the current one). */
+    // In normal mode all four pages are built ahead: otherwise when jumping across several tabs
+    // (for example "Playlists" → "Tracks") a heavy page is built right while passing by "Queues"
+    // and the animation stutters.
     fun pagerBeyondCount(): Int = if (intensive) 0 else 3
 
     @Synchronized
@@ -93,14 +93,14 @@ object PowerSave {
         publish(m)
     }
 
-    /** Меняет режим, сохраняет его и уведомляет звук и сервис. Вызывать из главного потока. */
+    /** Changes the mode, saves it and notifies audio and the service. Call from the main thread. */
     fun set(ctx: Context, m: PowerMode) {
         load(ctx)
         if (state.value == m) return
         ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
             .edit().putString("power_mode", m.name).apply()
         publish(m)
-        // Обработчик звука пересоберёт фильтры (в интенсивном режиме они отключаются) и применит моно
+        // The audio handler rebuilds the filters (they are disabled in intensive mode) and applies mono
         AudioFx.refresh()
         listeners.forEach { it() }
     }
@@ -116,9 +116,9 @@ object PowerSave {
 }
 
 // ---------------------------------------------------------------------
-// Анимации, которые сами «выключаются» в режимах энергосбережения.
-// Вместо tween/spring во всём интерфейсе используются mtween/mspring: в среднем и интенсивном режиме они
-// возвращают мгновенный переход (snap), то есть состояние меняется сразу, без покадровой анимации.
+// Animations that "turn themselves off" in power saving modes.
+// Instead of tween/spring the whole UI uses mtween/mspring: in medium and intensive mode they
+// return an instant transition (snap), i.e. the state changes immediately, with no frame-by-frame animation.
 // ---------------------------------------------------------------------
 
 fun calmEnter(normal: EnterTransition): EnterTransition =
@@ -127,7 +127,7 @@ fun calmEnter(normal: EnterTransition): EnterTransition =
 fun calmExit(normal: ExitTransition): ExitTransition =
     if (PowerSave.reduceMotion) ExitTransition.None else normal
 
-/** Длительность короткого проявления, которое остаётся при переходах между экранами в режимах энергосбережения. */
+/** Duration of the short fade-in that remains for screen transitions in power saving modes. */
 const val QUICK_FADE_MS = 90
 
 fun <T> mtween(

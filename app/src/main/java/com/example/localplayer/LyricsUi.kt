@@ -64,18 +64,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Строка подсвечивается чуть раньше времени метки: так текст воспринимается синхронным с голосом. */
+/** The line is highlighted slightly before the timestamp: this way the text feels in sync with the voice. */
 private const val LEAD_MS = 120L
 
-/** После ручной прокрутки текст не «убегает» из-под пальца: автослежение возвращается через эту паузу. */
+/** After manual scrolling the text does not "run away" from under the finger: auto-follow returns after this pause. */
 private const val RESUME_FOLLOW_MS = 3000L
 
 private const val ALPHA_UPCOMING = 0.55f
 private const val ALPHA_PAST = 0.25f
 
 /**
- * Кнопка «Текст песни» под кнопкой «i»: скруглённая рамка с тремя строчками текста,
- * средняя (поющаяся сейчас) выделена цветом темы. Не копирует значок микрофона из Spotify.
+ * The "Lyrics" button under the "i" button: a rounded frame with three lines of text,
+ * the middle one (currently sung) highlighted in the theme color. Does not copy the Spotify microphone icon.
  */
 @Composable
 internal fun LyricsButton(enabled: Boolean, onClick: () -> Unit) {
@@ -102,8 +102,8 @@ internal fun LyricsButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Окно текста песни. Плеер при этом «сжат» до мини-плеера внизу — как на экранах библиотеки;
- * нажатие на мини-плеер возвращает полный плеер. [miniPlayer] рисуется в самом низу.
+ * Lyrics window. The player is "collapsed" to a mini player at the bottom, as on the library screens;
+ * tapping the mini player brings back the full player. [miniPlayer] is drawn at the very bottom.
  */
 @Composable
 internal fun LyricsScreen(vm: PlayerViewModel, miniPlayer: @Composable () -> Unit) {
@@ -145,7 +145,7 @@ internal fun LyricsScreen(vm: PlayerViewModel, miniPlayer: @Composable () -> Uni
                     }
                 }
             }
-            // Сжатый плеер: фон доходит до края экрана под панелью навигации
+            // Collapsed player: the background extends to the screen edge under the navigation bar
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()) {
                 miniPlayer()
             }
@@ -153,7 +153,7 @@ internal fun LyricsScreen(vm: PlayerViewModel, miniPlayer: @Composable () -> Uni
     }
 }
 
-/** Текст без таймкодов: компактно, мелким шрифтом, пустые строки сведены к небольшому просвету. */
+/** Lyrics without timecodes: compact, small font, empty lines reduced to a small gap. */
 @Composable
 private fun PlainLyrics(lines: List<String>) {
     LazyColumn(
@@ -175,7 +175,7 @@ private fun PlainLyrics(lines: List<String>) {
     }
 }
 
-/** Индекс последней строки, чьё время уже наступило; -1, если ещё не началась первая. */
+/** Index of the last line whose time has come; -1 if the first one has not started yet. */
 private fun lineIndexAt(times: LongArray, pos: Long): Int {
     var lo = 0
     var hi = times.size - 1
@@ -188,9 +188,9 @@ private fun lineIndexAt(times: LongArray, pos: Long): Int {
 }
 
 /**
- * Текст с таймкодами, как в Spotify: крупные строки, текущая яркая, ещё не спетые приглушены,
- * уже спетые ещё тусклее. Приглушение делается прозрачностью цвета текста, поэтому в тёмной теме
- * строки темнеют, а в светлой — светлеют. Нажатие на строку перематывает на неё.
+ * Time-coded lyrics, as in Spotify: large lines, the current one bright, not-yet-sung ones dimmed,
+ * already sung ones dimmer still. Dimming is done with the text color's alpha, so in the dark theme
+ * lines get darker and in the light one lighter. Tapping a line seeks to it.
  */
 @Composable
 private fun SyncedLyrics(vm: PlayerViewModel, lines: List<LyricLine>) {
@@ -200,8 +200,8 @@ private fun SyncedLyrics(vm: PlayerViewModel, lines: List<LyricLine>) {
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     val draggedNow = rememberUpdatedState(dragged)
 
-    // Один цикл: определяет текущую строку и ведёт прокрутку. Позиция читается раз в 100 мс, перекомпозиция
-    // происходит только при смене строки.
+    // One loop: finds the current line and drives scrolling. The position is read every 100 ms, recomposition
+    // happens only when the line changes.
     LaunchedEffect(lines) {
         var wasDragged = false
         var holdUntil = 0L
@@ -218,7 +218,7 @@ private fun SyncedLyrics(vm: PlayerViewModel, lines: List<LyricLine>) {
             if (d) {
                 wasDragged = true
                 holdUntil = Long.MAX_VALUE
-                scrolledTo = Int.MIN_VALUE // после паузы вернёмся к текущей строке
+                scrolledTo = Int.MIN_VALUE // after a pause we return to the current line
             } else if (wasDragged) {
                 wasDragged = false
                 holdUntil = now + RESUME_FOLLOW_MS
@@ -242,7 +242,7 @@ private fun SyncedLyrics(vm: PlayerViewModel, lines: List<LyricLine>) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            // Сверху отступ в треть экрана: текущая строка встаёт на это место. Снизу запас, чтобы докрутить последние строки.
+            // Top padding of a third of the screen: the current line settles at that spot. Bottom reserve so the last lines can be scrolled up.
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = maxHeight * 0.28f, bottom = maxHeight * 0.7f),
         ) {
             itemsIndexed(lines) { i, line ->
@@ -280,7 +280,7 @@ private fun LyricRow(index: Int, current: Int, text: String, onClick: () -> Unit
     )
 }
 
-/** Тонкая полоска прогресса над мини-плеером в окне текста (перематывать по ней нельзя: для этого есть полный плеер). */
+/** Thin progress bar above the mini player in the lyrics window (no seeking with it: the full player is for that). */
 @Composable
 internal fun MiniProgress(vm: PlayerViewModel, durationMs: Long) {
     val pos = remember { mutableLongStateOf(0L) }

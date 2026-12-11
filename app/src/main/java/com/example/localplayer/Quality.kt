@@ -11,8 +11,8 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Технические параметры файла, которые показывает плашка качества в плеере.
- * Для lossless (FLAC/WAV) важны разрядность и частота дискретизации, для остальных форматов — битрейт.
+ * Technical parameters of the file shown by the quality badge in the player.
+ * For lossless (FLAC/WAV) bit depth and sample rate matter, for other formats the bitrate.
  */
 data class AudioInfo(
     val format: String = "",
@@ -22,7 +22,7 @@ data class AudioInfo(
     val lossless: Boolean = false,
 )
 
-/** Текст плашки: «MP3 / 192 kbps» или «FLAC / 24 Bit – 96 kHz». */
+/** Badge text: "MP3 / 192 kbps" or "FLAC / 24 Bit – 96 kHz". */
 fun AudioInfo.label(): String {
     if (format.isEmpty()) return ""
     val details = if (lossless) {
@@ -42,24 +42,24 @@ private fun formatKhz(hz: Int): String =
     if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(Locale.US, "%.1f kHz", hz / 1000.0)
 
 /**
- * «Редкость» качества, как в играх: чем лучше звук, тем реже и ярче цвет.
- * Градиент рисуется слева направо от [from] к [to], [fg] — цвет текста на плашке.
+ * Quality "rarity", as in games: the better the sound, the rarer and brighter the color.
+ * The gradient is drawn left to right from [from] to [to], [fg] is the text color on the badge.
  */
 enum class QualityTier(@StringRes val title: Int, val from: Color, val to: Color, val fg: Color) {
-    COMMON(R.string.tier_common, Color(0xFF9BDCFB), Color(0xFF4FC3F7), Color(0xFF04283A)),          // светло-голубой
-    UNCOMMON(R.string.tier_uncommon, Color(0xFFA5E08A), Color(0xFF4CAF50), Color(0xFF0B2A0D)),      // зелёный
-    RARE(R.string.tier_rare, Color(0xFF4C8DFF), Color(0xFF2962FF), Color.White),                   // синий
-    EPIC(R.string.tier_epic, Color(0xFFB05CFF), Color(0xFF7B1FA2), Color.White),                // фиолетовый
-    MYTHIC(R.string.tier_mythic, Color(0xFFFF5252), Color(0xFFC62828), Color.White),             // красный
-    LEGENDARY(R.string.tier_legendary, Color(0xFFFFE082), Color(0xFFFFA000), Color(0xFF3A2400)),   // золотой
+    COMMON(R.string.tier_common, Color(0xFF9BDCFB), Color(0xFF4FC3F7), Color(0xFF04283A)),          // light blue
+    UNCOMMON(R.string.tier_uncommon, Color(0xFFA5E08A), Color(0xFF4CAF50), Color(0xFF0B2A0D)),      // green
+    RARE(R.string.tier_rare, Color(0xFF4C8DFF), Color(0xFF2962FF), Color.White),                   // blue
+    EPIC(R.string.tier_epic, Color(0xFFB05CFF), Color(0xFF7B1FA2), Color.White),                // purple
+    MYTHIC(R.string.tier_mythic, Color(0xFFFF5252), Color(0xFFC62828), Color.White),             // red
+    LEGENDARY(R.string.tier_legendary, Color(0xFFFFE082), Color(0xFFFFA000), Color(0xFF3A2400)),   // gold
 }
 
 /**
- * Пороги редкости (меняются в одном месте):
- *  - с потерями: до 192 kbps — обычное, до 256 — необычное, выше — редкое (MP3 320 и т.п.)
- *  - lossless 16 Bit и до 48 kHz (CD-качество) — эпическое
- *  - hi-res (глубже 16 Bit или выше 48 kHz) — мифическое
- *  - 24 Bit и от 176.4 kHz — легендарное
+ * Rarity thresholds (changed in one place):
+ *  - lossy: up to 192 kbps is common, up to 256 uncommon, above that rare (MP3 320 etc.)
+ *  - lossless 16 Bit and up to 48 kHz (CD quality) is epic
+ *  - hi-res (deeper than 16 Bit or above 48 kHz) is mythic
+ *  - 24 Bit and from 176.4 kHz is legendary
  */
 fun AudioInfo.tier(): QualityTier = if (lossless) {
     when {
@@ -75,7 +75,7 @@ fun AudioInfo.tier(): QualityTier = if (lossless) {
     }
 }
 
-/** Определяет формат и качество файла. Вызывается при сканировании, результат кэшируется вместе с треком. */
+/** Determines the file format and quality. Called while scanning, the result is cached together with the track. */
 object AudioProbe {
 
     private val STANDARD_KBPS = intArrayOf(32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
@@ -106,13 +106,13 @@ object AudioProbe {
         fun meta(key: Int): Int =
             runCatching { retriever?.extractMetadata(key)?.toIntOrNull() }.getOrNull() ?: 0
 
-        // ALAC лежит в том же контейнере M4A, что и AAC: отличаем по содержимому
+        // ALAC lives in the same M4A container as AAC: we tell them apart by content
         val alac = if (ext == "m4a") runCatching { readAlac(ctx, uri, fileSize) }.getOrNull() else null
         if (alac != null) return AudioInfo("ALAC", 0, alac.first, alac.second, true)
 
         val lossless = ext == "flac" || ext == "wav"
         if (lossless) {
-            // Точные значения берём прямо из заголовка файла: так работает на любой версии Android
+            // Exact values are taken straight from the file header: works on any Android version
             val parsed = runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { if (ext == "flac") readFlac(it) else readWav(it) }
             }.getOrNull()
@@ -130,17 +130,17 @@ object AudioProbe {
         return AudioInfo(format, snap(kbps), 0, 0, false)
     }
 
-    /** 191 или 193 kbps у CBR-файла — это на самом деле 192: «прилипаем» к стандартным значениям с допуском 2%. */
+    /** 191 or 193 kbps on a CBR file is really 192: we "snap" to standard values with a 2% tolerance. */
     private fun snap(kbps: Int): Int {
         val nearest = STANDARD_KBPS.minByOrNull { abs(it - kbps) } ?: return kbps
         return if (abs(nearest - kbps) * 100 <= nearest * 2) nearest else kbps
     }
 
-    // ---------- Чтение заголовков ----------
+    // ---------- Reading headers ----------
 
     /**
-     * ALAC в M4A: ищем запись «alac» в описании сэмплов и берём из неё (частота, разрядность).
-     * Блок moov бывает в начале или в конце файла, поэтому смотрим оба края. Если не ALAC, возвращает null.
+     * ALAC in M4A: we look for the "alac" entry in the sample description and take (sample rate, bit depth) from it.
+     * The moov box may be at the start or the end of the file, so we check both ends. Returns null if not ALAC.
      */
     private fun readAlac(ctx: Context, uri: Uri, fileSize: Long): Pair<Int, Int>? {
         val chunk = 1 shl 20
@@ -156,7 +156,7 @@ object AudioProbe {
             }
             val first = indexOf(0)
             if (first < 0) return null
-            // Первая запись «alac» — тип аудио-записи, вторая — вложенный блок с параметрами
+            // The first "alac" entry is the audio sample entry type, the second is the nested box with parameters
             val cfg = indexOf(first + 4)
             if (cfg < 0 || cfg + 32 > len) return Pair(0, 0)
             val bits = buf[cfg + 13].toInt() and 0xFF
@@ -207,12 +207,12 @@ object AudioProbe {
         }
     }
 
-    /** FLAC: блок STREAMINFO. Возвращает (частота, разрядность). Перед «fLaC» может стоять тег ID3v2. */
+    /** FLAC: STREAMINFO block. Returns (sample rate, bit depth). An ID3v2 tag may precede "fLaC". */
     private fun readFlac(ins: InputStream): Pair<Int, Int>? {
         val marker = ByteArray(4)
         if (!ins.readFully(marker)) return null
         if (marker[0] == 'I'.code.toByte() && marker[1] == 'D'.code.toByte() && marker[2] == '3'.code.toByte()) {
-            val rest = ByteArray(6) // версия (ревизия), флаги, размер (4 байта, по 7 бит)
+            val rest = ByteArray(6) // version (revision), flags, size (4 bytes, 7 bits each)
             if (!ins.readFully(rest)) return null
             val size = ((rest[2].toInt() and 0x7F) shl 21) or ((rest[3].toInt() and 0x7F) shl 14) or
                 ((rest[4].toInt() and 0x7F) shl 7) or (rest[5].toInt() and 0x7F)
@@ -222,7 +222,7 @@ object AudioProbe {
         if (String(marker, Charsets.ISO_8859_1) != "fLaC") return null
         val blockHeader = ByteArray(4)
         if (!ins.readFully(blockHeader)) return null
-        if ((blockHeader[0].toInt() and 0x7F) != 0) return null // первым всегда идёт STREAMINFO (тип 0)
+        if ((blockHeader[0].toInt() and 0x7F) != 0) return null // STREAMINFO (type 0) always comes first
         val info = ByteArray(18)
         if (!ins.readFully(info)) return null
         fun u(i: Int) = info[i].toInt() and 0xFF
@@ -231,7 +231,7 @@ object AudioProbe {
         return rate to bits
     }
 
-    /** WAV: блок «fmt ». Возвращает (частота, разрядность). */
+    /** WAV: "fmt " chunk. Returns (sample rate, bit depth). */
     private fun readWav(ins: InputStream): Pair<Int, Int>? {
         val head = ByteArray(12)
         if (!ins.readFully(head)) return null
@@ -252,7 +252,7 @@ object AudioProbe {
                 val bits = u(14) or (u(15) shl 8)
                 return rate to bits
             }
-            ins.skipFully(size + (size and 1L)) // блоки выровнены по 2 байта
+            ins.skipFully(size + (size and 1L)) // chunks are aligned to 2 bytes
         }
         return null
     }

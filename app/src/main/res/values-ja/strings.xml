@@ -279,7 +279,7 @@
     <string name="cloud_notif_channel">クラウドからのダウンロード</string>
     <string name="cloud_notif_title">%1$s からダウンロード中</string>
 
-    <!-- Стемы (ИИ) -->
+    <!-- Stems (AI) -->
     <string name="menu_create_stems">ステムを作成</string>
     <string name="stems_title">ステムを作成</string>
     <string name="stems_section_title">ステム（AI）</string>

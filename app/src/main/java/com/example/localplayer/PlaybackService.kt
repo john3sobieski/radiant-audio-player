@@ -24,7 +24,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
-/** Фоновое воспроизведение: уведомление, кнопки на экране блокировки, гарнитура. */
+/** Background playback: notification, lock screen buttons, headset. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
@@ -32,7 +32,7 @@ class PlaybackService : MediaSessionService() {
     private var fader: FadingPlayer? = null
     private var exo: ExoPlayer? = null
 
-    // ---- Энергосбережение: громкость и маршрут звука ----
+    // ---- Power saving: volume and audio route ----
     private var audioManager: AudioManager? = null
     private var routeCallbackRegistered = false
     private val routeCallback = object : AudioDeviceCallback() {
@@ -50,7 +50,7 @@ class PlaybackService : MediaSessionService() {
         AudioFx.load(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-        // Свой аудиовыход: эффекты (эквалайзер, моно, нормализация) и качественное изменение скорости
+        // Own audio output: effects (equalizer, mono, normalization) and high-quality speed change
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -59,12 +59,12 @@ class PlaybackService : MediaSessionService() {
             ): AudioSink? =
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    // Скорость считаем сами (TimeStretch.kt), а не средствами AudioTrack или встроенным Sonic
+                    // We compute speed ourselves (TimeStretch.kt), not via AudioTrack or the built-in Sonic
                     .setEnableAudioTrackPlaybackParams(false)
                     .setAudioProcessorChain(SpeedAudioProcessorChain(AudioFxProcessor()))
                     .build()
         }.apply {
-            // Подключает FFmpeg-декодер (ALAC), если его AAR есть в сборке; FFmpeg раньше системных декодеров: у части телефонов есть свой ALAC-декодер, который падает; остальные форматы FFmpeg не берёт, т. к. собран только с ALAC
+            // Hooks up the FFmpeg decoder (ALAC) if its AAR is in the build; FFmpeg goes before the system decoders: some phones have their own ALAC decoder that crashes; FFmpeg does not take other formats because it is built with ALAC only
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         }
 
@@ -81,11 +81,11 @@ class PlaybackService : MediaSessionService() {
 
         exo = player
 
-        // Сохранённая скорость воспроизведения (меняется кнопкой Speed в плеере)
+        // Saved playback speed (changed with the Speed button in the player)
         player.playbackParameters = PlaybackParameters(AudioFx.effectiveSpeed())
 
-        // Режим «эквалайзер для каждого трека»: при смене трека подставляем его кривую.
-        // Делаем это здесь, в сервисе, чтобы работало и при закрытом интерфейсе приложения.
+        // "Equalizer per track" mode: on track change we apply its curve.
+        // We do this here, in the service, so it works even when the app UI is closed.
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 AudioFx.setCurrentUri(mediaItem?.mediaId?.takeIf { it.isNotEmpty() })
@@ -96,7 +96,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // Все команды (кнопки в приложении, уведомление, гарнитура) идут через обёртку с плавной громкостью
+        // All commands (in-app buttons, notification, headset) go through a wrapper with smooth volume
         fader = FadingPlayer(player)
         session = MediaSession.Builder(this, fader!!).setSessionActivity(openApp).build()
 
@@ -105,9 +105,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * Интенсивный режим: звук идёт только на проводные наушники / USB-аудио, а если их нет, то на динамик телефона.
-     * Bluetooth не используется вовсе (передача по радио заметно расходует заряд и телефона, и наушников).
-     * Колбэк подключений регистрируется только в интенсивном режиме, чтобы в остальное время не будить процессор.
+     * Intensive mode: sound goes only to wired headphones / USB audio, and if there are none, to the phone speaker.
+     * Bluetooth is not used at all (radio transmission noticeably drains the battery of both phone and headphones).
+     * The connection callback is registered only in intensive mode, so it does not wake the CPU the rest of the time.
      */
     private fun updateRouting() {
         val am = audioManager ?: return
@@ -171,21 +171,21 @@ class PlaybackService : MediaSessionService() {
 }
 
 /**
- * Плавный старт и остановка: при запуске громкость быстро нарастает от нуля, при паузе так же убывает,
- * и только после этого воспроизведение реально останавливается. Громкость меняется на уровне плеера
- * (не затрагивает системную громкость и обработку звука). Смена трека во время игры не затрагивается.
+ * Smooth start and stop: on start the volume quickly ramps up from zero, on pause it fades the same way,
+ * and only after that does playback actually stop. Volume is changed at the player level
+ * (does not affect system volume and audio processing). A track change during playback is not affected.
  */
 private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
 
     private val handler = Handler(Looper.getMainLooper())
-    /** Уровень плавного старта/остановки (0...1). Реальная громкость плеера = уровень × ограничение энергосбережения. */
+    /** Smooth start/stop level (0...1). Actual player volume = level × power saving limit. */
     private var level = 1f
     private var ramp: Runnable? = null
     private var fadeInPending = false
     private var pausePending = false
 
     private val fadeInFallback = Runnable {
-        // Звук так и не пошёл (например, ошибка файла): не оставляем плеер с нулевой громкостью
+        // Sound never started (for example a file error): do not leave the player at zero volume
         if (fadeInPending) {
             fadeInPending = false
             rampTo(1f, FADE_IN_MS)
@@ -197,7 +197,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
         exo.volume = v * PowerSave.volumeCap
     }
 
-    /** Применяет текущее ограничение громкости (при смене режима энергосбережения). */
+    /** Applies the current volume limit (when the power saving mode changes). */
     fun refreshVolume() {
         exo.volume = level * PowerSave.volumeCap
     }
@@ -217,7 +217,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
 
     override fun play() {
         if (pausePending) {
-            // Пауза ещё не успела наступить: плавно возвращаем громкость с текущего уровня
+            // Pause has not happened yet: smoothly restore volume from the current level
             cancelFades(resetVolume = false)
             super.play()
             rampTo(1f, FADE_IN_MS)
@@ -228,7 +228,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
             setLevel(1f)
             super.play()
         } else {
-            // Запуск с паузы или с остановки: начинаем с тишины, нарастание стартует, когда звук реально пошёл
+            // Start from pause or stop: begin from silence, the ramp starts when sound actually begins
             setLevel(0f)
             fadeInPending = true
             handler.postDelayed(fadeInFallback, FADE_IN_FALLBACK_MS)
@@ -243,7 +243,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
             super.pause()
             return
         }
-        cancelFades(resetVolume = false) // если шло нарастание, уходим вниз с текущего уровня, без скачка
+        cancelFades(resetVolume = false) // if a ramp-up was in progress, we go down from the current level, without a jump
         pausePending = true
         rampTo(0f, FADE_OUT_MS) {
             pausePending = false
@@ -261,7 +261,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
         super.stop()
     }
 
-    /** Отменяет текущее изменение громкости; по умолчанию возвращает нормальную громкость. */
+    /** Cancels the current volume change; by default restores normal volume. */
     fun cancelFades(resetVolume: Boolean = true) {
         ramp?.let { handler.removeCallbacks(it) }
         ramp = null
@@ -280,7 +280,7 @@ private class FadingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
                 val f = ((SystemClock.uptimeMillis() - start).toFloat() / durationMs).coerceIn(0f, 1f)
                 setLevel(from + (target - from) * f)
                 if (f < 1f) {
-                    // В режимах энергосбережения громкость меняется реже: меньше пробуждений процессора
+                    // In power saving modes the volume changes less often: fewer CPU wakeups
                     handler.postDelayed(this, if (PowerSave.reduceNow) STEP_ECO_MS else STEP_MS)
                 } else {
                     ramp = null

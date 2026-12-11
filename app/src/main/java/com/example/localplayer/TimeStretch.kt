@@ -17,9 +17,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Цепочка обработки звука для DefaultAudioSink вместо стандартной: сначала наши эффекты (эквалайзер и т. д.),
- * затем [TimeStretchProcessor] вместо встроенного Sonic. Sonic рассчитан на речь и на музыке при замедлении
- * «рвёт» звук (повторяет куски по одному периоду основного тона); наш растяжитель устроен иначе, см. ниже.
+ * Audio processing chain for DefaultAudioSink instead of the standard one: first our effects (equalizer etc.),
+ * then [TimeStretchProcessor] instead of the built-in Sonic. Sonic is designed for speech and on music when slowing down
+ * it "tears" the sound (repeats chunks one pitch period long); our stretcher works differently, see below.
  */
 @UnstableApi
 class SpeedAudioProcessorChain(vararg effects: AudioProcessor) : AudioProcessorChain {
@@ -31,7 +31,7 @@ class SpeedAudioProcessorChain(vararg effects: AudioProcessor) : AudioProcessorC
 
     override fun applyPlaybackParameters(playbackParameters: PlaybackParameters): PlaybackParameters {
         stretch.speed = playbackParameters.speed
-        // Высоту тона не меняем: меняется только скорость
+        // We do not change pitch: only the speed changes
         return PlaybackParameters(stretch.speed, 1f)
     }
 
@@ -44,24 +44,24 @@ class SpeedAudioProcessorChain(vararg effects: AudioProcessor) : AudioProcessorC
 }
 
 /**
- * Изменение скорости без изменения высоты тона: фазовый вокодер с «жёсткой» привязкой фаз (identity phase locking).
+ * Speed change without changing pitch: a phase vocoder with "rigid" phase locking (identity phase locking).
  *
- * Почему так звучит лучше Sonic при замедлении:
- *  - звук не режется на куски и не повторяется: каждый кадр спектра (окно ~90 мс) плавно «доигрывается» дольше,
- *    а фазы всех гармоник продолжаются непрерывно, поэтому нет щелчков и «дребезга» на стыках;
- *  - фазы внутри одного пика спектра (гармоники и её «хвост») сдвигаются одинаково, это убирает «металлическую»
- *    окраску, характерную для простого вокодера;
- *  - у стереопары фазовый сдвиг считается по сумме каналов и применяется к обоим одинаково, поэтому
- *    стереокартина (панорама, разница фаз между каналами) не плывёт.
+ * Why it sounds better than Sonic when slowing down:
+ *  - the sound is not cut into pieces and not repeated: each spectrum frame (a ~90 ms window) is smoothly "played out" longer,
+ *    and the phases of all harmonics continue uninterrupted, so there are no clicks or "buzz" at the joints;
+ *  - phases within one spectral peak (a harmonic and its "tail") are shifted equally, which removes the "metallic"
+ *    coloration typical of a simple vocoder;
+ *  - for a stereo pair the phase shift is computed from the sum of the channels and applied to both equally, so
+ *    the stereo image (panning, phase difference between channels) does not drift.
  *
- * Нагрузка небольшая: на пару каналов приходится один прямой и один обратный БПФ на кадр (около 43 кадров в секунду
- * при 44,1 кГц), несколько процентов одного ядра. При скорости 1x до первого изменения скорости в треке
- * процессор просто пропускает звук как есть и ничего не считает.
+ * The load is small: for a pair of channels there is one forward and one inverse FFT per frame (about 43 frames per second
+ * at 44.1 kHz), a few percent of one core. At 1x speed, until the first speed change in the track,
+ * the processor just passes the audio through as is and computes nothing.
  */
 @UnstableApi
 class TimeStretchProcessor : BaseAudioProcessor() {
 
-    /** Скорость: больше 1 — быстрее, меньше 1 — медленнее. */
+    /** Speed: above 1 is faster, below 1 is slower. */
     @Volatile
     var speed: Float = 1f
         set(value) {
@@ -76,7 +76,7 @@ class TimeStretchProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if ((enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) || inputAudioFormat.channelCount < 1) {
-            return AudioProcessor.AudioFormat.NOT_SET // для этого формата не работаем
+            return AudioProcessor.AudioFormat.NOT_SET // we do not work for this format
         }
         floatMode = enc == C.ENCODING_PCM_FLOAT
         channels = inputAudioFormat.channelCount
@@ -102,20 +102,20 @@ class TimeStretchProcessor : BaseAudioProcessor() {
         var eng = engine
         if (eng == null) {
             if (abs(speed - 1f) < 0.001f) {
-                // Обычная скорость: звук идёт напрямую, без задержки и нагрузки
+                // Normal speed: audio goes straight through, with no delay and no load
                 val out = replaceOutputBuffer(bytes)
                 out.put(inputBuffer)
                 out.flip()
                 return
             }
-            // Растяжитель включается «на лету» с текущего места: предыдущее уже отыграно напрямую, дыры нет
+            // The stretcher is switched on "on the fly" from the current position: the previous part has already been played directly, there is no gap
             eng = PhaseVocoder(channels, sampleRate)
             engine = eng
         }
 
         val frames = bytes / frameSize
         eng.pushInput(inputBuffer, frames, floatMode)
-        inputBuffer.position(inputBuffer.limit()) // неполный кадр в конце (на практике не бывает) отбрасываем
+        inputBuffer.position(inputBuffer.limit()) // an incomplete frame at the end (does not occur in practice) is discarded
         eng.process(speed, finish = false)
         writeOutput(eng, frameSize)
     }
@@ -136,8 +136,8 @@ class TimeStretchProcessor : BaseAudioProcessor() {
 }
 
 /**
- * Потоковый фазовый вокодер. Окно Ханна ~90 мс (4096 отсчётов при 44,1 кГц), шаг синтеза 1/4 окна.
- * Входные кадры берутся с шагом (шаг синтеза × скорость), выходные кадры всегда ставятся с постоянным шагом.
+ * Streaming phase vocoder. Hann window ~90 ms (4096 samples at 44.1 kHz), synthesis hop 1/4 of the window.
+ * Input frames are taken with a hop of (synthesis hop × speed), output frames are always placed with a constant hop.
  */
 internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
 
@@ -151,7 +151,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     private val window = DoubleArray(n) { 0.5 - 0.5 * cos(2.0 * PI * it / n) }
     private val window2 = DoubleArray(n) { window[it] * window[it] }
 
-    // Таблицы БПФ
+    // FFT tables
     private val cosT = DoubleArray(half) { cos(2.0 * PI * it / n) }
     private val sinT = DoubleArray(half) { sin(2.0 * PI * it / n) }
     private val rev = IntArray(n).also { r ->
@@ -159,7 +159,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         for (i in 0 until n) r[i] = Integer.reverse(i) ushr (32 - bits)
     }
 
-    // Вход: очередь отсчётов по каналам; inBase — номер отсчёта (с начала работы), лежащего в inBuf[..][0]
+    // Input: a queue of samples per channel; inBase is the number of the sample (from the start of work) at inBuf[..][0]
     private var inBuf = Array(channels) { FloatArray(n * 4) }
     private var inBase = 0L
     private var inLen = 0
@@ -168,11 +168,11 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     private var prevStart = -1L
     private var finished = false
 
-    // Накопитель перекрытия (overlap-add) и сумма квадратов окон для нормировки
+    // Overlap-add accumulator and the sum of squared windows for normalization
     private val acc = Array(channels) { DoubleArray(n) }
     private val nrm = DoubleArray(n)
 
-    // Готовый выход
+    // Ready output
     private var outCh = Array(channels) { FloatArray(n * 4) }
     var outFrames = 0
         private set
@@ -183,7 +183,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     }
 
     // ------------------------------------------------------------------
-    // Ввод / вывод
+    // Input / output
     // ------------------------------------------------------------------
 
     fun pushInput(buf: ByteBuffer, frames: Int, floatMode: Boolean) {
@@ -197,7 +197,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         totalIn += frames
     }
 
-    /** Переносит готовый звук в выходной буфер и очищает свою выходную очередь. */
+    /** Moves the ready audio to the output buffer and clears its own output queue. */
     fun drainTo(out: ByteBuffer, floatMode: Boolean) {
         for (f in 0 until outFrames) {
             for (c in 0 until channels) {
@@ -225,12 +225,12 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     }
 
     // ------------------------------------------------------------------
-    // Основной цикл
+    // Main loop
     // ------------------------------------------------------------------
 
     /**
-     * Обрабатывает все кадры, для которых уже хватает входных данных. При [finish] = true дописывает тишину
-     * в конец входа, доигрывает «хвост» и отдаёт всё, что накопилось.
+     * Processes all frames for which there is already enough input. With [finish] = true appends silence
+     * to the end of the input, plays out the "tail" and emits everything accumulated.
      */
     fun process(speed: Float, finish: Boolean) {
         if (finish) {
@@ -256,7 +256,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         if (finish) {
             emitTail()
         } else {
-            // Выбрасываем то, что следующий кадр уже не затронет
+            // Drop what the next frame will no longer touch
             val keep = (Math.round(anaPos) - inBase).coerceIn(0L, inLen.toLong()).toInt()
             if (keep > 0) {
                 for (c in 0 until channels) System.arraycopy(inBuf[c], keep, inBuf[c], 0, inLen - keep)
@@ -272,7 +272,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         for (i in 0 until n) nrm[i] += window2[i]
         prevStart = start
 
-        // Первые hs отсчётов накопителя больше не изменятся: отдаём их и сдвигаем накопитель
+        // The first hs samples of the accumulator will not change anymore: emit them and shift the accumulator
         ensureOut(outFrames + hs)
         for (i in 0 until hs) {
             val g = if (nrm[i] > 1e-9) 1.0 / nrm[i] else 0.0
@@ -288,7 +288,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         java.util.Arrays.fill(nrm, n - hs, n, 0.0)
     }
 
-    /** Конец трека: отдаём хвост, пока на него накладывается хотя бы часть кадров. */
+    /** End of the track: emit the tail while at least some of the frames still overlap it. */
     private fun emitTail() {
         var cnt = 0
         while (cnt < n && nrm[cnt] > 1.0) cnt++
@@ -302,7 +302,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     }
 
     // ------------------------------------------------------------------
-    // Одна стереопара (или одиночный канал): общий фазовый сдвиг на оба канала
+    // One stereo pair (or a single channel): a common phase shift for both channels
     // ------------------------------------------------------------------
 
     private inner class Group(private val a: Int, private val b: Int) {
@@ -310,7 +310,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         private val re = DoubleArray(n)
         private val im = DoubleArray(n)
 
-        // Спектры каналов (полуспектр 0..half), «сумма» для расчёта фаз и её предыдущее значение
+        // Channel spectra (half spectrum 0..half), the "sum" for phase computation and its previous value
         private val xlr = DoubleArray(half + 1)
         private val xli = DoubleArray(half + 1)
         private val xrr = DoubleArray(half + 1)
@@ -321,7 +321,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
         private var miPrev = DoubleArray(half + 1)
         private val pw = DoubleArray(half + 1)
 
-        // Фазовый сдвиг, применённый на прошлом кадре, и на текущем (по бинам)
+        // Phase shift applied on the previous frame and on the current one (per bin)
         private var thPrev = DoubleArray(half + 1)
         private var th = DoubleArray(half + 1)
         private val rc = DoubleArray(half + 1)
@@ -339,7 +339,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
             }
             fft(re, im)
 
-            // Разделяем спектр пары каналов, упакованной в один комплексный сигнал L + jR
+            // Separate the spectrum of the channel pair packed into one complex signal L + jR
             for (k in 0..half) {
                 val nk = (n - k) and (n - 1)
                 val zr = re[k]
@@ -362,7 +362,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
                 pw[k] = mr[k] * mr[k] + mi[k] * mi[k]
             }
 
-            // Пики спектра суммы каналов
+            // Peaks of the channel-sum spectrum
             var np = 0
             for (k in 0..half) {
                 val p = pw[k]
@@ -375,7 +375,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
                 if (ok) peaks[np++] = k
             }
 
-            // Фазовый сдвиг для каждого пика; остальные бины берут сдвиг ближайшего пика
+            // Phase shift for each peak; the other bins take the shift of the nearest peak
             java.util.Arrays.fill(rc, 1.0)
             java.util.Arrays.fill(rs, 0.0)
             java.util.Arrays.fill(th, 0.0)
@@ -400,17 +400,17 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
                     }
                 }
             }
-            // Запоминаем текущее состояние для следующего кадра
+            // Remember the current state for the next frame
             val tmpTh = thPrev; thPrev = th; th = tmpTh
             val tmpR = mrPrev; mrPrev = mr; mr = tmpR
             val tmpI = miPrev; miPrev = mi; mi = tmpI
             hasPrev = true
 
-            // Поворот спектра и сборка комплексного спектра L + jR для обратного БПФ
+            // Rotate the spectrum and assemble the complex spectrum L + jR for the inverse FFT
             for (k in 0..half) {
                 var c = rc[k]
                 var s = rs[k]
-                if (k == 0 || k == half) { // постоянная составляющая и Найквист должны оставаться вещественными
+                if (k == 0 || k == half) { // DC component and Nyquist must remain real
                     c = 1.0
                     s = 0.0
                 }
@@ -435,7 +435,7 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
                 }
             }
 
-            // Обратное БПФ через прямое с обменом re/im; результат: re = левый, im = правый
+            // Inverse FFT via the forward one with re/im swapped; result: re = left, im = right
             fft(im, re)
             val inv = 1.0 / n
             val accA = acc[a]
@@ -448,17 +448,17 @@ internal class PhaseVocoder(private val channels: Int, sampleRate: Int) {
     }
 
     // ------------------------------------------------------------------
-    // Вспомогательное
+    // Helpers
     // ------------------------------------------------------------------
 
-    /** Приводит угол к диапазону [−π, π]. */
+    /** Wraps an angle to the range [−π, π]. */
     private fun wrap(x: Double): Double {
         var v = x % (2.0 * PI)
         if (v > PI) v -= 2.0 * PI else if (v < -PI) v += 2.0 * PI
         return v
     }
 
-    /** Прямое БПФ (радикс-2, на месте) для вектора длиной n. */
+    /** Forward FFT (radix-2, in place) for a vector of length n. */
     private fun fft(xr: DoubleArray, xi: DoubleArray) {
         for (i in 0 until n) {
             val j = rev[i]

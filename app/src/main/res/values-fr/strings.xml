@@ -281,7 +281,7 @@
     <string name="cloud_notif_channel">Téléchargement cloud</string>
     <string name="cloud_notif_title">Téléchargement depuis %1$s</string>
 
-    <!-- Стемы (ИИ) -->
+    <!-- Stems (AI) -->
     <string name="menu_create_stems">Créer des stems</string>
     <string name="stems_title">Créer des stems</string>
     <string name="stems_section_title">Stems (IA)</string>

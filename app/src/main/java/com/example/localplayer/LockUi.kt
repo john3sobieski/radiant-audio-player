@@ -119,19 +119,19 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 
-/** Символ, которым скрыт вводимый код. */
+/** Character that masks the entered code. */
 private const val MASK_CHAR = '*'
 
 private const val RECOVERY_FILE_NAME = "recovery-code.txt"
 
 // =====================================================================
-// Экран блокировки
+// Lock screen
 // =====================================================================
 
 /**
- * Экран блокировки: чисто белый (светлая тема) или чисто чёрный (тёмная) фон и поле ввода.
- * Для кода из цифр — своя минималистичная клавиатура, для своего кода — системная.
- * Под полем «Забыл пароль»: выбор recovery-файла, который сохранён при создании кода.
+ * Lock screen: pure white (light theme) or pure black (dark) background and an input field.
+ * For a numeric code, its own minimalist keypad; for a custom code, the system one.
+ * Under the field is "Forgot password": choose the recovery file saved when the code was created.
  */
 @Composable
 fun LockScreen() {
@@ -184,7 +184,7 @@ fun LockScreen() {
                     onSubmit = { check.submit(it) },
                     modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
                     footer = {
-                        // «Забыл пароль» доступно и во время паузы после неверных попыток
+                        // "Forgot password" is also available during the pause after wrong attempts
                         TextButton(
                             onClick = { recoveryPicker.launch(arrayOf("text/plain", "application/octet-stream")) },
                             enabled = !check.busy && !recoveryBusy,
@@ -197,8 +197,8 @@ fun LockScreen() {
 }
 
 /**
- * Проверка кода вместе с защитой от перебора: состояние ввода, пауза после серии ошибок и её обратный отсчёт.
- * [onSuccess] вызывается, когда код верный.
+ * Code check together with brute-force protection: input state, pause after a series of errors and its countdown.
+ * [onSuccess] is called when the code is correct.
  */
 @Stable
 internal class CodeCheck(
@@ -211,7 +211,7 @@ internal class CodeCheck(
     var busy by mutableStateOf(false)
     var leftMs by mutableLongStateOf(AppLock.lockoutLeftMs(ctx))
 
-    /** Ввод закрыт: идёт проверка или действует пауза. */
+    /** Input is closed: a check is running or a pause is active. */
     val disabled: Boolean get() = busy || leftMs > 0
 
     fun edit() {
@@ -246,7 +246,7 @@ internal fun rememberCodeCheck(onSuccess: () -> Unit): CodeCheck {
     val scope = rememberCoroutineScope()
     val check = remember { CodeCheck(ctx, scope, onSuccess) }
     val blocked = check.leftMs > 0
-    // Пока идёт пауза, раз в полсекунды обновляем остаток; когда он дошёл до нуля, отсчёт сам останавливается
+    // While a pause is active, the remainder is updated twice a second; when it reaches zero, the countdown stops by itself
     LaunchedEffect(blocked) {
         while (check.leftMs > 0) {
             delay(500)
@@ -256,7 +256,7 @@ internal fun rememberCodeCheck(onSuccess: () -> Unit): CodeCheck {
     return check
 }
 
-/** Текст под полем: во время паузы остаток времени, иначе «Неверный код» и подобное. */
+/** Text under the field: during a pause the remaining time, otherwise "Wrong code" and the like. */
 @Composable
 internal fun CodeCheck.errorText(): String? {
     if (leftMs > 0) {
@@ -266,7 +266,7 @@ internal fun CodeCheck.errorText(): String? {
     return message?.let { stringResource(it) }
 }
 
-/** Белая или чёрная схема под текущую тему: фон экрана блокировки всегда чистый, без оттенков. */
+/** White or black scheme for the current theme: the lock screen background is always pure, no tints. */
 @Composable
 private fun LockTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
@@ -290,7 +290,7 @@ private fun LockTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Читает небольшой текстовый файл (recovery-код — одна строка). Слишком большие файлы отбрасываются. */
+/** Reads a small text file (the recovery code is one line). Files that are too large are rejected. */
 private fun readSmallText(ctx: Context, uri: Uri): String? = runCatching {
     ctx.contentResolver.openInputStream(uri)?.use { input ->
         val out = ByteArrayOutputStream()
@@ -308,17 +308,17 @@ private fun readSmallText(ctx: Context, uri: Uri): String? = runCatching {
 }.getOrNull()
 
 // =====================================================================
-// Ввод кода (общий для экрана блокировки, создания кода и отключения)
+// Code input (shared by the lock screen, code creation and disabling)
 // =====================================================================
 
 /**
- * Поле ввода кода.
- *  - Код из цифр ([LockType.isPin]): поле с кнопкой-глазом и своя цифровая клавиатура; код уходит в [onSubmit] сам,
- *    как только набрана последняя цифра.
- *  - Свой код: только поле (латиница и цифры, без пробелов) и системная клавиатура; код уходит по кнопке «Готово».
+ * Code input field.
+ *  - Numeric code ([LockType.isPin]): a field with an eye button and its own numeric keypad; the code goes to [onSubmit] by itself
+ *    as soon as the last digit is entered.
+ *  - Custom code: just the field (Latin letters and digits, no spaces) and the system keyboard; the code is submitted with the "Done" button.
  *
- * Символы в поле появляются с анимацией. Изменение [resetKey] очищает поле и трясёт его (неверный код).
- * Ввод очищает ошибку через [onEdit].
+ * Characters appear in the field with an animation. A change of [resetKey] clears the field and shakes it (wrong code).
+ * Typing clears the error via [onEdit].
  */
 @Composable
 internal fun CodeInput(
@@ -365,7 +365,7 @@ internal fun CodeInput(
             )
         }
 
-        // Текст ошибки плавно проявляется и гаснет
+        // The error text fades in and out smoothly
         ErrorLine(error)
 
         if (type.isPin) {
@@ -393,7 +393,7 @@ internal fun CodeInput(
     }
 }
 
-/** Строка ошибки под полем. Последний текст запоминается, чтобы он не пропадал раньше, чем закончится затухание. */
+/** Error line under the field. The last text is remembered so it does not vanish before the fade-out ends. */
 @Composable
 private fun ErrorLine(error: String?) {
     val last = remember { mutableStateOf("") }
@@ -421,7 +421,7 @@ private fun EyeButton(visible: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Поле кода из цифр: звёздочки (или сам код, если нажат глаз) по центру, глаз справа. Символы появляются с анимацией. */
+/** Numeric code field: asterisks (or the code itself if the eye is pressed) in the center, the eye on the right. Characters appear with an animation. */
 @Composable
 private fun PinField(code: String, visible: Boolean, isError: Boolean, onToggle: () -> Unit, modifier: Modifier) {
     val borderColor by animateColorAsState(
@@ -435,7 +435,7 @@ private fun PinField(code: String, visible: Boolean, isError: Boolean, onToggle:
             .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Пустышка такой же ширины, как кнопка глаза: символы остаются ровно по центру поля
+        // A spacer of the same width as the eye button: characters stay exactly in the center of the field
         Spacer(Modifier.width(48.dp))
         AnimatedChars(
             code = code,
@@ -450,8 +450,8 @@ private fun PinField(code: String, visible: Boolean, isError: Boolean, onToggle:
 }
 
 /**
- * Поле для своего кода. Ввод принимает скрытый BasicTextField (он нужен для системной клавиатуры),
- * а символы рисуются поверх с анимацией и мигающим курсором. Рамка плавно меняет цвет при фокусе и ошибке.
+ * Field for a custom code. Input is received by a hidden BasicTextField (needed for the system keyboard),
+ * while the characters are drawn on top with an animation and a blinking cursor. The border smoothly changes color on focus and error.
  */
 @Composable
 private fun CustomField(
@@ -491,7 +491,7 @@ private fun CustomField(
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
-                // Курсор всегда в конце: символы в поле дописываются, а не вставляются в середину
+                // The cursor is always at the end: characters are appended to the field, not inserted in the middle
                 value = TextFieldValue(code, TextRange(code.length)),
                 onValueChange = { v -> onChange(v.text.filter { AppLock.isAllowedChar(it) }.take(AppLock.CUSTOM_MAX)) },
                 singleLine = true,
@@ -518,8 +518,8 @@ private fun CustomField(
 }
 
 /**
- * Введённые символы: каждый новый «всплывает» (масштаб, прозрачность, небольшой сдвиг с пружиной).
- * При нажатии на глаз «*» и символ плавно перетекают друг в друга.
+ * Entered characters: each new one "pops up" (scale, alpha, a small spring-driven shift).
+ * When the eye is pressed, "*" and the character smoothly morph into each other.
  */
 @Composable
 private fun AnimatedChars(
@@ -532,14 +532,14 @@ private fun AnimatedChars(
 ) {
     val scroll = rememberScrollState()
     if (!centered) {
-        // Длинный код прокручивается, чтобы конец (и курсор) всегда был виден
+        // A long code scrolls so that the end (and the cursor) is always visible
         LaunchedEffect(code.length) {
             delay(32)
             scroll.animateScrollTo(scroll.maxValue)
         }
     }
     Row(
-        // enabled = false: пальцем не прокручивается, касания достаются полю под ним
+        // enabled = false: not scrollable by finger, touches go to the field below it
         if (centered) modifier else modifier.horizontalScroll(scroll, enabled = false),
         horizontalArrangement = Arrangement.spacedBy(4.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
@@ -590,7 +590,7 @@ private fun BlinkingCursor() {
     )
 }
 
-/** Минималистичная цифровая клавиатура: цифры без подложек, внизу ноль и «удалить». */
+/** Minimalist numeric keypad: digits without backgrounds, zero and "delete" at the bottom. */
 @Composable
 private fun PinPad(enabled: Boolean, onDigit: (Char) -> Unit, onBackspace: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -619,8 +619,8 @@ private fun DigitKey(digit: Char, enabled: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Клавиша без стандартной «ряби»: при нажатии пружинно «вдавливается» и на миг подсвечивается мягким кругом,
- * после отпускания возвращается с лёгким отскоком.
+ * A key without the standard ripple: on press it springs "inward" and briefly lights up with a soft circle,
+ * and after release returns with a slight bounce.
  */
 @Composable
 private fun PadKey(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -646,10 +646,10 @@ private fun PadKey(enabled: Boolean, onClick: () -> Unit, content: @Composable (
 }
 
 // =====================================================================
-// Включение: выбор вида блокировки, создание кода, recovery-файл
+// Enabling: choose lock type, create code, recovery file
 // =====================================================================
 
-/** Окно выбора вида блокировки (появляется при включении). */
+/** Dialog for choosing the lock type (appears on enabling). */
 @Composable
 internal fun LockTypeDialog(onSelect: (LockType) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -684,7 +684,7 @@ private fun LockTypeRow(title: Int, subtitle: Int, onClick: () -> Unit) {
     }
 }
 
-/** Полноэкранный слой поверх приложения: создание кода или подтверждение кодом перед отключением. */
+/** Full-screen layer over the app: code creation or code confirmation before disabling. */
 @Composable
 fun LockFlowOverlay(flow: LockFlow) {
     BackHandler { AppLock.endFlow() }
@@ -728,9 +728,9 @@ private fun FlowColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 /**
- * Шаги: 0 — ввод кода, 1 — повтор, 2 — сохранение recovery-файла.
- * Блокировка включается только после того, как файл действительно записан: пока файла нет, ничего не меняется,
- * и закрытие экрана просто отменяет включение.
+ * Steps: 0 is code entry, 1 is repeat, 2 is saving the recovery file.
+ * The lock is enabled only after the file has actually been written: until then nothing changes,
+ * and closing the screen just cancels the enabling.
  */
 @Composable
 private fun SetupContent(type: LockType) {
@@ -765,7 +765,7 @@ private fun SetupContent(type: LockType) {
     }
 
     FlowColumn {
-      // Шаги плавно сменяют друг друга: вперёд — вправо-налево, назад (код не совпал) — наоборот
+      // Steps replace each other smoothly: forward goes right-to-left, back (code mismatch) the other way
       AnimatedContent(
         targetState = step,
         transitionSpec = {
@@ -848,7 +848,7 @@ private fun SetupContent(type: LockType) {
             Button(
                 onClick = {
                     error = null
-                    // При смене кода блокировка уже включена: системное окно сохранения не должно её сработать
+                    // When changing the code the lock is already on: the system save dialog must not trigger the lock
                     AppLock.skipNextLock()
                     saver.launch(RECOVERY_FILE_NAME)
                 },
@@ -861,7 +861,7 @@ private fun SetupContent(type: LockType) {
     }
 }
 
-/** Чтобы выключить блокировку, нужно ввести текущий код. */
+/** To turn the lock off, the current code must be entered. */
 @Composable
 private fun DisableContent() {
     val ctx = LocalContext.current
@@ -881,7 +881,7 @@ private fun DisableContent() {
     }
 }
 
-/** Смена кода: текущий код, затем выбор вида и создание нового кода (и нового recovery-файла). Старый код действует, пока новый не сохранён. */
+/** Changing the code: current code, then choose the type and create a new code (and a new recovery file). The old code stays valid until the new one is saved. */
 @Composable
 private fun ChangeContent() {
     val type = remember { AppLock.type }

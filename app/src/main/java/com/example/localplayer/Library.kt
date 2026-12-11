@@ -16,8 +16,8 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Хранение настроек/плейлистов и сканирование выбранной папки.
- * Сканируется ТОЛЬКО поддерево, которое пользователь выбрал в настройках (Storage Access Framework).
+ * Storage of settings/playlists and scanning of the chosen folder.
+ * ONLY the subtree the user chose in settings is scanned (Storage Access Framework).
  */
 class Library(private val ctx: Context) {
 
@@ -31,7 +31,7 @@ class Library(private val ctx: Context) {
     private val lyricsExt = setOf("lrc", "txt")
     private val audioExt = setOf("mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "wav", "wma", "mka", "amr")
 
-    // ---------- Папка ----------
+    // ---------- Folder ----------
 
     fun savedFolder(): Uri? = prefs.getString("folder", null)?.let { Uri.parse(it) }
 
@@ -39,7 +39,7 @@ class Library(private val ctx: Context) {
         prefs.edit().putString("folder", uri?.toString()).apply()
     }
 
-    // ---------- Тема ----------
+    // ---------- Theme ----------
 
     fun loadTheme(): ThemeMode =
         runCatching { ThemeMode.valueOf(prefs.getString("theme", null) ?: "") }.getOrDefault(ThemeMode.SYSTEM)
@@ -48,11 +48,11 @@ class Library(private val ctx: Context) {
         prefs.edit().putString("theme", mode.name).apply()
     }
 
-    // ---------- Сканирование ----------
+    // ---------- Scanning ----------
 
     private class Entry(
         val uri: Uri, val name: String, val stamp: String, val size: Long, val modified: Long,
-        /** .lrc или .txt с тем же именем в той же папке. */
+        /** .lrc or .txt with the same name in the same folder. */
         var lyric: Uri? = null,
     )
 
@@ -73,7 +73,7 @@ class Library(private val ctx: Context) {
                     val cached = cache[key]
                     val base = if (cached != null) cached.copy(modified = e.modified)
                     else gate.withPermit { readTrack(e) }
-                    // Текст песни: .lrc/.txt берётся из списка файлов папки, теги проверяются только у новых и изменённых файлов
+                    // Lyrics: .lrc/.txt is taken from the folder's file list, tags are checked only for new and modified files
                     val known = lyricsCache[e.uri.toString()]?.takeIf { it.stamp == e.stamp }
                     val tag = known?.tag ?: gate.withPermit { LyricsTags.hasLyrics(ctx, e.uri) }
                     key to base.copy(lyricsUri = e.lyric?.toString(), tagLyrics = tag)
@@ -86,7 +86,7 @@ class Library(private val ctx: Context) {
             files[i].uri.toString() to LyricInfo(files[i].stamp, pairs[i].second.tagLyrics, pairs[i].second.lyricsUri)
         })
 
-        // Дата «добавлен в плеер»: запоминаем, когда трек впервые увидели при сканировании
+        // "Added to player" date: remember when the track was first seen during a scan
         val added = loadAdded()
         val now = System.currentTimeMillis()
         var changed = false
@@ -122,17 +122,17 @@ class Library(private val ctx: Context) {
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             DocumentsContract.Document.COLUMN_SIZE,
         )
-        // Аудио и файлы с текстом этой папки: потом сопоставляем их по имени без расширения
+        // Audio and lyrics files of this folder: matched later by name without extension
         val here = ArrayList<Entry>()
-        val lyricFiles = HashMap<String, Uri>() // «имя.lrc» / «имя.txt» (в нижнем регистре) -> uri
+        val lyricFiles = HashMap<String, Uri>() // "name.lrc" / "name.txt" (lowercase) -> uri
         try {
             ctx.contentResolver.query(children, projection, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val id = c.getString(0) ?: continue
                     val name = c.getString(1) ?: ""
                     val mime = c.getString(2) ?: ""
-                    // Скрытые файлы и папки (начинаются с точки) — не музыка. Главное: Android при удалении файла
-                    // не стирает его сразу, а переименовывает в «.trashed-<время>-<имя>» (корзина), также бывают «.pending-…».
+                    // Hidden files and folders (starting with a dot) are not music. Important: when a file is deleted, Android
+                    // does not erase it immediately but renames it to ".trashed-<time>-<name>" (trash); there are also ".pending-…" ones.
                     if (name.startsWith(".")) continue
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
@@ -151,11 +151,11 @@ class Library(private val ctx: Context) {
                 }
             }
         } catch (_: Exception) {
-            // нет доступа к подпапке — пропускаем
+            // no access to the subfolder: skip it
         }
         for (e in here) {
             val base = e.name.substringBeforeLast('.').lowercase()
-            // .lrc (с таймкодами) важнее .txt
+            // .lrc (time-coded) beats .txt
             e.lyric = lyricFiles["$base.lrc"] ?: lyricFiles["$base.txt"]
             out += e
         }
@@ -195,7 +195,7 @@ class Library(private val ctx: Context) {
         }
     }
 
-    // ---------- Кэш метаданных ----------
+    // ---------- Metadata cache ----------
 
     private fun loadCache(): Map<String, Track> = try {
         val arr = JSONArray(cacheFile.readText())
@@ -208,7 +208,7 @@ class Library(private val ctx: Context) {
                         o.getString("uri"), o.getString("title"), o.getString("artist"),
                         o.getString("albumArtist"), o.getString("album"),
                         o.getLong("dur"), o.getInt("no"),
-                        // Нет поля «fmt» (кэш старой версии) — бросит исключение, и папка просканируется заново
+                        // No "fmt" field (cache of an old version): throws, and the folder is rescanned
                         AudioInfo(
                             o.getString("fmt"), o.getInt("kbps"), o.getInt("hz"),
                             o.getInt("bits"), o.getBoolean("ll"),
@@ -267,7 +267,7 @@ class Library(private val ctx: Context) {
         }
     }
 
-    /** Треки из прошлого сканирования: показываем их мгновенно, пока идёт актуальный скан. */
+    /** Tracks from the previous scan: shown instantly while the current scan runs. */
     fun cachedTracks(): List<Track> {
         val added = loadAdded()
         val lyrics = loadLyricsCache()
@@ -277,7 +277,7 @@ class Library(private val ctx: Context) {
         }.sortedBy { it.title.lowercase() }
     }
 
-    // ---------- Плейлисты ----------
+    // ---------- Playlists ----------
 
     fun loadPlaylists(): List<Playlist> = try {
         val arr = JSONArray(playlistsFile.readText())
@@ -308,9 +308,9 @@ class Library(private val ctx: Context) {
         }
     }
 
-    // ---------- Очереди ----------
+    // ---------- Queues ----------
 
-    /** Всегда возвращает ровно [QUEUE_COUNT] очередей: недостающие создаются пустыми, лишние отбрасываются. */
+    /** Always returns exactly [QUEUE_COUNT] queues: missing ones are created empty, extra ones are dropped. */
     fun loadQueues(): List<PlayQueue> {
         val byId = HashMap<Int, List<String>>()
         try {
@@ -342,7 +342,7 @@ class Library(private val ctx: Context) {
         prefs.edit().putInt("queue_selected", index).apply()
     }
 
-    // ---------- Сортировка и ручной порядок ----------
+    // ---------- Sorting and manual order ----------
 
     fun loadSort(tab: String, default: SortState, allowed: List<SortKey>): SortState {
         val raw = prefs.getString("sort_$tab", null) ?: return default
@@ -355,8 +355,8 @@ class Library(private val ctx: Context) {
         prefs.edit().putString("sort_$tab", "${s.key.name}:${if (s.descending) 1 else 0}").apply()
     }
 
-    /** Порядок, заданный перетаскиванием (идентификаторы треков, альбомов или плейлистов). */
-    /** Сбрасывает сортировки всех вкладок и ручной порядок (перетаскивание). */
+    /** Order set by dragging (ids of tracks, albums or playlists). */
+    /** Resets the sort settings of all tabs and the manual order (dragging). */
     fun resetViewSettings() {
         val e = prefs.edit()
         prefs.all.keys.filter { it.startsWith("sort_") }.forEach { e.remove(it) }

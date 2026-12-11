@@ -12,14 +12,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Данные для окна «О треке»: теги и свойства файла. Путь к папке намеренно не показывается. */
+/** Data for the "Track info" dialog: tags and file properties. The folder path is intentionally not shown. */
 object TrackDetails {
 
     data class Section(val title: String, val rows: List<Pair<String, String>>)
 
     suspend fun load(ctx: Context, t: Track, channels: Int): List<Section> = withContext(Dispatchers.IO) {
         val uri = Uri.parse(t.uri)
-        // Подписи берутся из ресурсов контекста, поэтому уже на выбранном языке; числа форматируются по языку интерфейса
+        // Labels come from the context's resources, so they are already in the chosen language; numbers are formatted per the UI language
         val ui = Locale.forLanguageTag(ctx.getString(R.string.ui_lang_tag))
         fun s(id: Int, vararg args: Any): String = ctx.getString(id, *args)
         val r = MediaMetadataRetriever()

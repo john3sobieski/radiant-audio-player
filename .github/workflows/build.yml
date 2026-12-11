@@ -23,7 +23,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.1"
-      # FFmpeg-декодер для ALAC. Собирается из исходников Media3 (1.5.1) и FFmpeg (6.0), результат кэшируется.
+      # FFmpeg decoder for ALAC. Built from the Media3 (1.5.1) and FFmpeg (6.0) sources, the result is cached.
       - name: Cache FFmpeg decoder
         id: ffmpeg-cache
         uses: actions/cache@v6
@@ -55,7 +55,7 @@ jobs:
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          # Необязательно: ключ для загрузки из облака (Settings → Secrets and variables → Actions → Variables)
+          # Optional: key for cloud download (Settings → Secrets and variables → Actions → Variables)
           DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
         run: gradle assembleRelease --no-daemon
       - uses: actions/upload-artifact@v7

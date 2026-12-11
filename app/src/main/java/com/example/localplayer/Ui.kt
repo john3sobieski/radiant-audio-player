@@ -217,33 +217,33 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // =====================================================================
-// Анимации переходов
+// Transition animations
 // =====================================================================
 
-/** Экран + глубина стека: по глубине понимаем, идём мы «вперёд» или «назад». */
+/** Screen + stack depth: the depth tells us whether we are going "forward" or "back". */
 private data class NavState(val screen: Screen?, val depth: Int)
 
 /**
- * Переходы между экранами сделаны «лёгкими»: полупрозрачным (а значит дорогим для отрисовки)
- * бывает только входящий экран, а уходящий просто сдвигается. Так на кадр приходится
- * один слой с прозрачностью вместо двух.
+ * Screen transitions are made "light": only the incoming screen is semi-transparent
+ * (and therefore expensive to draw), while the outgoing one just slides away. This way a frame has
+ * one layer with transparency instead of two.
  */
 private fun screenTransition(from: NavState, to: NavState): ContentTransform =
     if (PowerSave.reduceMotion) {
-        // Энергосбережение: вместо слайда короткое проявление нового экрана, старый исчезает сразу
+        // Power saving: instead of a slide, a short fade-in of the new screen, the old one disappears at once
         ContentTransform(
             fadeIn(tween(QUICK_FADE_MS)),
             fadeOut(snap()),
             targetContentZIndex = if (to.depth > from.depth) 0f else -1f,
         )
     } else if (to.depth > from.depth) {
-        // Вперёд: новый экран выезжает справа поверх старого
+        // Forward: the new screen slides in from the right over the old one
         ContentTransform(
             slideInHorizontally(mtween(300)) { it / 4 } + fadeIn(mtween(250)),
             slideOutHorizontally(mtween(300)) { -it / 4 },
         )
     } else {
-        // Назад: уходящий экран уезжает вправо, открывая предыдущий под ним
+        // Back: the outgoing screen slides off to the right, revealing the previous one beneath it
         ContentTransform(
             slideInHorizontally(mtween(300)) { -it / 4 } + fadeIn(mtween(250)),
             slideOutHorizontally(mtween(300)) { it },
@@ -252,12 +252,12 @@ private fun screenTransition(from: NavState, to: NavState): ContentTransform =
     }
 
 // =====================================================================
-// Корень приложения
+// App root
 // =====================================================================
 
 @Composable
 fun App(vm: PlayerViewModel) {
-    // Полноэкранный плеер живёт отдельным слоем поверх всего приложения и не входит в обычную навигацию.
+    // The full-screen player lives as a separate layer above the whole app and is not part of regular navigation.
     val playerOpen = Screen.Player in vm.stack
     val playerEqOpen = vm.screen == Screen.PlayerEqualizer
     val lyricsOpen = vm.screen == Screen.Lyrics
@@ -275,9 +275,9 @@ fun App(vm: PlayerViewModel) {
         Scaffold(
             topBar = { TopBar(vm, base) },
             bottomBar = {
-                // Высота нижних панелей не анимируется: иначе весь экран пересчитывает размеры на каждом кадре перехода
+                // The height of the bottom bars is not animated: otherwise the whole screen recomputes sizes on every transition frame
                 Column {
-                    // Идёт создание стемов, а окно прогресса скрыто: тонкая полоса с процентом
+                    // Stem creation is running and the progress window is hidden: a thin bar with the percentage
                     StemBanner()
                     AnimatedVisibility(
                         visible = vm.currentId != null,
@@ -296,13 +296,13 @@ fun App(vm: PlayerViewModel) {
                     transitionSpec = { screenTransition(initialState, targetState) },
                     label = "screens",
                 ) { state ->
-                    // Непрозрачный фон, чтобы при переходе экраны не просвечивали друг через друга
+                    // Opaque background so screens do not show through each other during the transition
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         when (val s = state.screen) {
                             null -> LibraryScreen(vm) { AppLock.skipNextLock(); folderPicker.launch(null) }
                             Screen.Settings -> SettingsScreen(vm) { AppLock.skipNextLock(); folderPicker.launch(null) }
                             Screen.Equalizer -> EqualizerScreen(vm, fromPlayer = false)
-                            Screen.Player, Screen.PlayerEqualizer, Screen.Lyrics -> Unit // рисуются отдельными слоями ниже
+                            Screen.Player, Screen.PlayerEqualizer, Screen.Lyrics -> Unit // drawn as separate layers below
                             is Screen.AlbumScreen -> AlbumScreen(vm, s.key)
                             is Screen.PlaylistScreen -> PlaylistScreen(vm, s.id)
                         }
@@ -311,7 +311,7 @@ fun App(vm: PlayerViewModel) {
             }
         }
 
-        // Плеер выезжает снизу поверх всего. Основной экран под ним не меняется и не перерисовывается.
+        // The player slides in from the bottom over everything. The main screen beneath it does not change and is not redrawn.
         AnimatedVisibility(
             visible = playerOpen,
             enter = if (PowerSave.reduceMotion) fadeIn(tween(QUICK_FADE_MS)) else slideInVertically(mtween(350)) { it },
@@ -320,7 +320,7 @@ fun App(vm: PlayerViewModel) {
             PlayerScreen(vm)
         }
 
-        // Эквалайзер из плеера выезжает справа поверх плеера. Кнопка «Назад» возвращает в плеер.
+        // The equalizer from the player slides in from the right over the player. The "Back" button returns to the player.
         AnimatedVisibility(
             visible = playerEqOpen,
             enter = if (PowerSave.reduceMotion) fadeIn(tween(QUICK_FADE_MS)) else slideInHorizontally(mtween(300)) { it },
@@ -329,7 +329,7 @@ fun App(vm: PlayerViewModel) {
             PlayerEqualizerScreen(vm)
         }
 
-        // Текст песни выезжает снизу поверх плеера; плеер при этом сжат до мини-плеера внизу окна текста.
+        // Lyrics slide in from the bottom over the player; the player is collapsed to a mini player at the bottom of the lyrics window.
         AnimatedVisibility(
             visible = lyricsOpen,
             enter = if (PowerSave.reduceMotion) fadeIn(tween(QUICK_FADE_MS)) else slideInVertically(mtween(350)) { it } + fadeIn(mtween(250)),
@@ -339,7 +339,7 @@ fun App(vm: PlayerViewModel) {
         }
     }
 
-    // ----- Диалоги -----
+    // ----- Dialogs -----
     vm.trackForPlaylist?.let { t ->
         AddToPlaylistDialog(vm, t)
     }
@@ -376,16 +376,16 @@ private fun TopBar(vm: PlayerViewModel, screen: Screen?) {
         null -> stringResource(R.string.title_my_music)
         Screen.Settings -> stringResource(R.string.title_settings)
         Screen.Equalizer -> stringResource(R.string.title_equalizer)
-        Screen.Player, Screen.PlayerEqualizer, Screen.Lyrics -> "" // у экранов плеера собственная шапка, сюда они не попадают
+        Screen.Player, Screen.PlayerEqualizer, Screen.Lyrics -> "" // player screens have their own header, they never get here
         is Screen.AlbumScreen -> vm.albums.find { it.key == screen.key }?.let { albumText(it.name) } ?: ""
         is Screen.PlaylistScreen -> vm.playlists.find { it.id == screen.id }?.let { it.label() } ?: ""
     }
     val searching = vm.searchOpen && screen == null
-    // 0 -> 1: заголовок уезжает влево и гаснет, на его месте раскрывается поле поиска
+    // 0 -> 1: the title slides left and fades, the search field expands in its place
     val shift by animateFloatAsState(if (searching) 1f else 0f, mtween(320), label = "titleShift")
     val barColors = MaterialTheme.colorScheme
-    // У самого TopAppBar цвет фона внутри анимируется собственной пружиной (поверх нашей анимации темы),
-    // из-за чего плашка запаздывала. Поэтому фон рисуем сами, а контейнер TopAppBar делаем прозрачным.
+    // Inside TopAppBar the background color is animated by its own spring (on top of our theme animation),
+    // which made the bar lag. So we draw the background ourselves and make the TopAppBar container transparent.
     Surface(color = barColors.surface) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
@@ -429,7 +429,7 @@ private fun TopBar(vm: PlayerViewModel, screen: Screen?) {
             }
         },
         actions = {
-            // Лупа стоит слева от шестерёнки; при открытом поиске превращается в крестик
+            // The magnifier is to the left of the gear; when search is open it turns into a cross
             AnimatedVisibility(
                 visible = screen == null && vm.folder != null,
                 enter = calmEnter(fadeIn() + expandHorizontally()),
@@ -458,7 +458,7 @@ private fun TopBar(vm: PlayerViewModel, screen: Screen?) {
     }
 }
 
-/** Поле поиска в верхней панели. Ищет по текущей вкладке: плейлисты, альбомы или треки. */
+/** Search field in the top bar. Searches the current tab: playlists, albums or tracks. */
 @Composable
 private fun SearchField(vm: PlayerViewModel) {
     val focus = remember { FocusRequester() }
@@ -508,7 +508,7 @@ private fun LibraryNavBar(vm: PlayerViewModel) {
     Surface(color = cs.surfaceContainer) {
         BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().height(80.dp)) {
             val itemW = maxWidth / items.size
-            // Одна общая «плашка» выбранного раздела: при смене раздела она не исчезает, а переезжает на пружине
+            // One shared "pill" for the selected section: on a section change it does not vanish but moves over on a spring
             val pillX by animateDpAsState(
                 itemW * vm.tab + (itemW - 64.dp) / 2,
                 mspring(dampingRatio = 0.72f, stiffness = 420f),
@@ -549,7 +549,7 @@ private fun LibraryNavBar(vm: PlayerViewModel) {
 }
 
 // =====================================================================
-// Библиотека: 4 вкладки
+// Library: 4 tabs
 // =====================================================================
 
 @Composable
@@ -565,7 +565,7 @@ private fun LibraryScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
             exit = calmExit(shrinkVertically() + fadeOut()),
         ) {
             if (PowerSave.reduceMotion) {
-                // Бесконечная анимация индикатора будит экран на каждом кадре: вместо неё статичная подпись
+                // An endless indicator animation wakes the screen on every frame: a static label instead
                 Text(
                     stringResource(R.string.scanning_folder),
                     style = MaterialTheme.typography.labelMedium,
@@ -576,17 +576,17 @@ private fun LibraryScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        // Вкладки — страницы горизонтального пейджера: переход прерывается и перенаправляется на лету,
-        // поэтому при быстром переключении страницы не накладываются друг на друга. Работает и свайп.
+        // Tabs are pages of a horizontal pager: a transition is interrupted and redirected on the fly,
+        // so on fast switching the pages do not pile up on each other. Swipe works too.
         val pagerState = rememberPagerState(initialPage = vm.tab) { 4 }
-        // pending — страница, к которой мы сами прокручиваем по нажатию на нижнюю панель. Пока она не достигнута,
-        // промежуточные остановки пейджера не считаются выбором пользователя (раньше они возвращали вкладку назад
-        // и из-за этого переход «залипал»).
+        // pending is the page we scroll to ourselves on a bottom bar tap. Until it is reached,
+        // intermediate pager stops are not treated as the user's choice (they used to send the tab back
+        // and because of that the transition "stuck").
         var pending by remember { mutableIntStateOf(-1) }
         val dragging by pagerState.interactionSource.collectIsDraggedAsState()
         LaunchedEffect(dragging) { if (dragging) pending = -1 }
         LaunchedEffect(vm.tab) {
-            // Если пейджер уже направляется на эту вкладку (например, при свайпе), анимацию не запускаем
+            // If the pager is already heading to this tab (for example on a swipe), we do not start the animation
             if (pagerState.targetPage != vm.tab) {
                 pending = vm.tab
                 if (PowerSave.reduceMotion) pagerState.scrollToPage(vm.tab)
@@ -598,8 +598,8 @@ private fun LibraryScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
                 if (page == pending) pending = -1 else if (pending == -1 && page != vm.tab) vm.openTab(page)
             }
         }
-        // При свайпе кнопка нижней панели переключается сразу, как только пейджер выбрал новую страницу,
-        // не дожидаясь конца анимации
+        // On a swipe the bottom bar button switches right away, as soon as the pager has chosen a new page,
+        // without waiting for the animation to end
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.targetPage }.collect { page ->
                 if (pending == -1 && page != vm.tab) vm.openTab(page)
@@ -608,10 +608,10 @@ private fun LibraryScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            // Соседние страницы собираются заранее: переход не ждёт отрисовки тяжёлого списка треков
-            // В интенсивном режиме страницы заранее не собираются: меньше памяти и работы процессора
+            // Neighboring pages are built ahead: the transition does not wait for the heavy track list to render
+            // In intensive mode pages are not built ahead: less memory and CPU work
             beyondViewportPageCount = PowerSave.pagerBeyondCount(),
-            // Энергосбережение: после свайпа страница встаёт на место сразу, без доводки
+            // Power saving: after a swipe the page snaps into place at once, with no settling
             flingBehavior = if (PowerSave.reduceMotion) PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = snap())
             else PagerDefaults.flingBehavior(state = pagerState),
             key = { it },
@@ -656,7 +656,7 @@ private fun EmptyHint(text: String) {
     }
 }
 
-/** Переставляет элемент [from] на место элемента [to] (по ключам); используется во время перетаскивания. */
+/** Moves item [from] to the place of item [to] (by keys); used during dragging. */
 private fun <T> MutableList<T>.moveByKey(from: Any, to: Any, key: (T) -> Any) {
     val a = indexOfFirst { key(it) == from }
     val b = indexOfFirst { key(it) == to }
@@ -679,7 +679,7 @@ private fun TracksTab(vm: PlayerViewModel) {
     val reorder = rememberReorderState(
         listState,
         ReorderCallbacks(
-            canDrag = { it is String && vm.activeQuery.isEmpty() }, // во время поиска порядок не меняем
+            canDrag = { it is String && vm.activeQuery.isEmpty() }, // during search we do not change the order
             onStart = { working.clear(); working.addAll(sorted) },
             onMove = { from, to -> working.moveByKey(from, to) { it.uri } },
             onEnd = { vm.commitTrackOrder(working.map { it.uri }) },
@@ -726,7 +726,7 @@ private fun AlbumsTab(vm: PlayerViewModel) {
     val reorder = rememberReorderState(
         listState,
         ReorderCallbacks(
-            // «Без альбома» закреплён внизу и не перетаскивается
+            // "No album" is pinned at the bottom and cannot be dragged
             canDrag = { it is String && !it.startsWith(NO_ALBUM + "\u0000") && vm.activeQuery.isEmpty() },
             onStart = { working.clear(); working.addAll(sorted) },
             onMove = { from, to -> working.moveByKey(from, to) { it.key } },
@@ -770,7 +770,7 @@ private fun PlaylistsTab(vm: PlayerViewModel) {
     val reorder = rememberReorderState(
         listState,
         ReorderCallbacks(
-            canDrag = { it is String && it != FAVORITES_ID && vm.activeQuery.isEmpty() }, // «Понравившиеся треки» закреплены вверху
+            canDrag = { it is String && it != FAVORITES_ID && vm.activeQuery.isEmpty() }, // "Liked tracks" are pinned at the top
             onStart = { working.clear(); working.addAll(sorted) },
             onMove = { from, to -> working.moveByKey(from, to) { it.id } },
             onEnd = { vm.commitPlaylistOrder(working.map { it.id }) },
@@ -810,7 +810,7 @@ private fun PlaylistsTab(vm: PlayerViewModel) {
                     headlineContent = { Text(p.label(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(tracksCount(n)) },
                     trailingContent = {
-                        // Плейлист по умолчанию нельзя переименовать или удалить
+                        // The default playlist cannot be renamed or deleted
                         if (p.id != FAVORITES_ID) {
                             RowMenu(
                                 listOf(
@@ -828,20 +828,20 @@ private fun PlaylistsTab(vm: PlayerViewModel) {
 }
 
 // =====================================================================
-// Раздел «Очереди»
+// "Queues" section
 // =====================================================================
 
 /**
- * Раздел «Очереди»: сверху компактный переключатель между четырьмя очередями (как нижняя панель, только меньше),
- * ниже — треки выбранной очереди. Треки можно переставлять (долгое нажатие или пункты меню), убирать и запускать.
+ * "Queues" section: on top a compact switch between the four queues (like the bottom bar, only smaller),
+ * below it the tracks of the selected queue. Tracks can be reordered (long press or menu items), removed and played.
  */
 @Composable
 private fun QueuesTab(vm: PlayerViewModel) {
     Column(Modifier.fillMaxSize()) {
         QueueSwitcher(vm)
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-        // Смена очереди — такой же горизонтальный слайд, как между разделами, только вдвое быстрее.
-        // Направление зависит от номера очереди; у каждой очереди своё состояние списка.
+        // Switching the queue is the same horizontal slide as between sections, only twice as fast.
+        // The direction depends on the queue number; each queue has its own list state.
         AnimatedContent(
             targetState = vm.selectedQueue,
             transitionSpec = {
@@ -852,7 +852,7 @@ private fun QueuesTab(vm: PlayerViewModel) {
             modifier = Modifier.fillMaxSize().clipToBounds(),
             label = "queueSwitch",
         ) { queueId ->
-            // Непрозрачный фон: уходящий и входящий списки не просвечивают друг через друга
+            // Opaque background: the outgoing and incoming lists do not show through each other
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 QueueList(vm, queueId)
             }
@@ -866,8 +866,8 @@ private const val QUEUE_SWITCH_MS = 150
 private fun QueueList(vm: PlayerViewModel, queueId: Int) {
     val queue = vm.queues.getOrNull(queueId) ?: return
     val query = vm.activeQuery
-    // Список треков очереди пересчитывается только при изменении самой очереди или библиотеки,
-    // а не на каждой перекомпоновке (иначе при проходе пейджера список заново строится каждый кадр)
+    // The queue's track list is recomputed only when the queue itself or the library changes,
+    // not on every recomposition (otherwise while the pager passes the list would be rebuilt every frame)
     val trackByUri = vm.trackByUri
     val all = remember(queue.trackUris, trackByUri) { queue.trackUris.mapNotNull { trackByUri[it] } }
     val shown = remember(all, query) { if (query.isEmpty()) all else all.filter { it.matches(query) } }
@@ -880,7 +880,7 @@ private fun QueueList(vm: PlayerViewModel, queueId: Int) {
         menuFor = { t ->
             val i = shown.indexOfFirst { it.uri == t.uri }
             buildList {
-                // Во время поиска порядок не меняем (как и при перетаскивании)
+                // During search we do not change the order (same as with dragging)
                 if (!searching && i > 0) add(MenuKind.MOVE_UP to { vm.moveInQueue(queue.id, t, -1) })
                 if (!searching && i in 0 until shown.lastIndex) add(MenuKind.MOVE_DOWN to { vm.moveInQueue(queue.id, t, 1) })
                 add(MenuKind.CREATE_STEMS to { vm.stemsTrack = t })
@@ -892,7 +892,7 @@ private fun QueueList(vm: PlayerViewModel, queueId: Int) {
     )
 }
 
-/** Компактный переключатель очередей: капсула с четырьмя сегментами и «плашкой» выбранной очереди, которая переезжает на пружине. */
+/** Compact queue switch: a capsule with four segments and a "pill" of the selected queue that moves over on a spring. */
 @Composable
 private fun QueueSwitcher(vm: PlayerViewModel) {
     val cs = MaterialTheme.colorScheme
@@ -928,7 +928,7 @@ private fun QueueSwitcher(vm: PlayerViewModel) {
                             .clickable(interactionSource = src, indication = null, role = Role.Tab) {
                                 if (!selected) {
                                     vm.selectQueue(q.id)
-                                    vm.searchQuery = "" // у каждой очереди свой список: старый запрос к новой не относится
+                                    vm.searchQuery = "" // each queue has its own list: the old query does not apply to the new one
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -949,7 +949,7 @@ private fun QueueSwitcher(vm: PlayerViewModel) {
 }
 
 // =====================================================================
-// Экраны альбома и плейлиста
+// Album and playlist screens
 // =====================================================================
 
 @Composable
@@ -960,7 +960,7 @@ private fun AlbumScreen(vm: PlayerViewModel, key: String) {
         vm = vm,
         header = "${artistText(album.artist)} · ${tracksCount(album.tracks.size)}",
         list = album.tracks,
-        showCovers = false, // внутри альбома обложка у всех треков одна: показываем её один раз сверху
+        showCovers = false, // inside an album all tracks share one cover: we show it once at the top
         coverUri = album.tracks.firstOrNull()?.uri,
         menuFor = { t ->
             listOf(
@@ -1002,12 +1002,12 @@ private fun TrackListScreen(
     list: List<Track>,
     emptyText: String = stringResource(R.string.no_tracks),
     showCovers: Boolean = true,
-    /** Если задан, над заголовком показывается большая обложка (экран альбома). */
+    /** If set, a large cover is shown above the header (album screen). */
     coverUri: String? = null,
     menuFor: (Track) -> List<Pair<MenuKind, () -> Unit>>,
-    /** Ключ списка (альбом/плейлист): по нему кнопка «Играть» узнаёт, что очередь запущена именно отсюда. */
+    /** List key (album/playlist): the "Play" button uses it to know the queue was started from here. */
     sourceKey: String,
-    /** Если задан, треки можно перетаскивать (долгое нажатие); получает новый порядок URI. */
+    /** If set, tracks can be dragged (long press); receives the new order of URIs. */
     onReorder: ((List<String>) -> Unit)? = null,
 ) {
     val working = remember { mutableStateListOf<Track>() }
@@ -1037,7 +1037,7 @@ private fun TrackListScreen(
                 Text(header, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Пока очередь играет из этого списка, кнопка превращается в «Пауза» и ставит воспроизведение на паузу
+                    // While the queue plays from this list, the button turns into "Pause" and pauses playback
                     val listPlaying = vm.playingSource == sourceKey && vm.currentId != null && vm.uiPlaying
                     ActionPill(
                         stringResource(if (listPlaying) R.string.pause else R.string.play),
@@ -1072,7 +1072,7 @@ private fun TrackListScreen(
 }
 
 // =====================================================================
-// Общие элементы
+// Shared elements
 // =====================================================================
 
 @Composable
@@ -1094,7 +1094,7 @@ private fun TrackRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Порядковый номер (до 4–5 цифр влезает без переноса); у играющего трека вместо него треугольник
+                // Sequence number (up to 4-5 digits fit without wrapping); for the playing track a triangle instead of it
                 Box(Modifier.width(TRACK_NUMBER_WIDTH), contentAlignment = Alignment.Center) {
                     if (current) {
                         Icon(Icons.Default.PlayArrow, stringResource(R.string.now_playing), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
@@ -1128,28 +1128,28 @@ private fun TrackRow(
 @Composable
 private fun RowMenu(items: List<Pair<MenuKind, () -> Unit>>) = AppMenu(items)
 
-/** Размер обложки в списках треков (меньше, чем 56 dp в «Альбомах»). */
+/** Cover size in track lists (smaller than the 56 dp in "Albums"). */
 private val TRACK_COVER_SIZE = 44.dp
 private val TRACK_NUMBER_WIDTH = 36.dp
 
-/** Размер обложки на экране альбома: чуть меньше, чем в плеере. */
+/** Cover size on the album screen: slightly smaller than in the player. */
 private val ALBUM_COVER_SIZE = 200.dp
 
-/** Размер обложки в полноэкранном плеере. Мини-плеер декодирует обложку в том же размере, чтобы при открытии плеера она уже была в кэше. */
+/** Cover size in the full-screen player. The mini player decodes the cover at the same size so that it is already in the cache when the player opens. */
 private val PLAYER_COVER_SIZE = 280.dp
 
-/** Высота всего, что в плеере находится под обложкой (плашка, название, полоса прогресса, кнопки, панель звука) с запасом. Остальное отдаётся обложке. */
+/** Height of everything in the player below the cover (badge, title, progress bar, buttons, sound panel) with a margin. The rest goes to the cover. */
 private val PLAYER_CONTENT_RESERVE = 400.dp
 
-/** Не больше двух одновременных декодирований обложек, чтобы прокрутка списка не забивала процессор. */
+/** No more than two simultaneous cover decodes, so that list scrolling does not clog the CPU. */
 private val coverGate = Semaphore(2)
 
-/** Кэш обложек в памяти; поверх него работает дисковый кэш [CoverStore] (переживает перезапуск приложения). */
+/** In-memory cover cache; on top of it works the disk cache [CoverStore] (survives an app restart). */
 private val coverCache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
-/** Интенсивный режим: кэш обложек в памяти втрое меньше (меньше живых картинок в куче, реже работа сборщика мусора). */
+/** Intensive mode: the in-memory cover cache is three times smaller (fewer live images on the heap, less garbage collector work). */
 internal fun applyCoverCachePolicy() {
     coverCache.resize(if (PowerSave.intensiveNow) 8 * 1024 * 1024 else 24 * 1024 * 1024)
 }
@@ -1170,7 +1170,7 @@ private fun Cover(uri: String?, size: Dp, decodeSize: Dp = size) {
             value = cached
             return@produceState
         }
-        // Пока тянут ползунок, новые обложки не грузим: иначе список дёргается и моргает
+        // While the thumb is dragged we do not load new covers: otherwise the list jitters and flickers
         if (fastScrolling) return@produceState
         value = withContext(Dispatchers.IO) { coverGate.withPermit { CoverStore.load(ctx, uri, targetPx) } }
             ?.also { coverCache.put(key, it) }
@@ -1187,13 +1187,13 @@ private fun Cover(uri: String?, size: Dp, decodeSize: Dp = size) {
 }
 
 /**
- * Окно выбора плейлистов для трека (сердечко в плеере работает как «плюс» в Spotify; то же окно открывает пункт «Добавить в плейлист»).
- * Нажатие на плейлист добавляет трек или, если он там уже есть, убирает. Галочка показывает, в каких плейлистах трек уже лежит.
- * Сверху, вне прокрутки, закреплены «Понравившиеся треки» с разделителем; ниже — остальные плейлисты в том же порядке, что и в разделе «Плейлисты».
+ * Playlist picker window for a track (the heart in the player works like the "plus" in Spotify; the "Add to playlist" item opens the same window).
+ * Tapping a playlist adds the track or, if it is already there, removes it. A checkmark shows which playlists already contain the track.
+ * At the top, outside the scroll area, "Liked tracks" is pinned with a divider; below are the other playlists in the same order as in the "Playlists" section.
  */
 @Composable
 private fun AddToPlaylistDialog(vm: PlayerViewModel, track: Track) {
-    // Порядок фиксируем при открытии: иначе при сортировке «по дате изменения» строки прыгали бы после каждого нажатия
+    // We fix the order on open: otherwise with sorting "by modification date" rows would jump after every tap
     val order = remember { vm.sortedPlaylists.map { it.id } }
     val byId = vm.playlists.associateBy { it.id }
     val favorites = byId[FAVORITES_ID]
@@ -1238,7 +1238,7 @@ private fun AddToPlaylistDialog(vm: PlayerViewModel, track: Track) {
     }
 }
 
-/** Компактная строка плейлиста в окне выбора: название, число треков и галочка, если трек уже в этом плейлисте. */
+/** Compact playlist row in the picker: name, track count and a checkmark if the track is already in this playlist. */
 @Composable
 private fun PlaylistPickRow(vm: PlayerViewModel, p: Playlist, track: Track, favorite: Boolean) {
     val n = vm.playlistTracks(p).size
@@ -1265,9 +1265,9 @@ private fun PlaylistPickRow(vm: PlayerViewModel, p: Playlist, track: Track, favo
 }
 
 /**
- * Окно выбора очереди для трека (кнопка очередей в плеере и пункт «Добавить в очередь» в меню «⋮»).
- * По виду то же, что и окно плейлистов, но строки крупнее: очередей всегда четыре. Нажатие добавляет трек в конец очереди
- * или, если он там уже есть, убирает; галочка показывает, в каких очередях трек уже лежит.
+ * Queue picker window for a track (the queue button in the player and the "Add to queue" item in the "⋮" menu).
+ * Looks the same as the playlist window, but rows are larger: there are always four queues. A tap adds the track to the end of the queue
+ * or, if it is already there, removes it; a checkmark shows which queues already contain the track.
  */
 @Composable
 private fun AddToQueueDialog(vm: PlayerViewModel, track: Track) {
@@ -1295,7 +1295,7 @@ private fun AddToQueueDialog(vm: PlayerViewModel, track: Track) {
     }
 }
 
-/** Просторная строка очереди в окне выбора: название, число треков и галочка, если трек уже в этой очереди. */
+/** Spacious queue row in the picker: name, track count and a checkmark if the track is already in this queue. */
 @Composable
 private fun QueuePickRow(vm: PlayerViewModel, q: PlayQueue, track: Track) {
     val n = vm.queueTracks(q).size
@@ -1336,7 +1336,7 @@ private fun NameDialog(title: String, initial: String, onConfirm: (String) -> Un
 }
 
 // =====================================================================
-// Мини-плеер и полный плеер
+// Mini player and full player
 // =====================================================================
 
 @Composable
@@ -1362,7 +1362,7 @@ private fun MiniPlayer(vm: PlayerViewModel, onClick: () -> Unit = { vm.openPlaye
     }
 }
 
-/** Полноэкранный плеер. Рисуется отдельным слоем поверх приложения, поэтому у него своя шапка и свои отступы под системные панели. */
+/** Full-screen player. Drawn as a separate layer above the app, so it has its own header and its own insets for the system bars. */
 @Composable
 private fun PlayerScreen(vm: PlayerViewModel) {
     val t = vm.currentTrack
@@ -1381,16 +1381,16 @@ private fun PlayerScreen(vm: PlayerViewModel) {
                     modifier = Modifier.padding(start = 8.dp),
                 )
                 Spacer(Modifier.weight(1f))
-                // «О треке» стоит в правом верхнем углу, на одной линии с надписью «Сейчас играет»
+                // "Track info" sits in the top right corner, on the same line as the "Now playing" label
                 TrackInfoButton(enabled = t != null) { showInfo = true }
             }
-            // Кнопка «Текст песни» стоит сразу под кнопкой «i»; строку поднимаем, чтобы между кнопками не было пустоты
+            // The "Lyrics" button sits right under the "i" button; we raise the row so there is no gap between the buttons
             Row(Modifier.fillMaxWidth().height(40.dp).offset(y = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 LyricsButton(enabled = t != null) { vm.openLyrics() }
             }
-            // Обложка растёт на высоких экранах, чтобы плеер занимал всю высоту без пустой полосы внизу.
-            // На низких экранах содержимое прокручивается: панель звука не помещается рядом с обложкой.
+            // The cover grows on tall screens so that the player fills the full height with no empty strip at the bottom.
+            // On short screens the content scrolls: the sound panel does not fit next to the cover.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val lo = minOf(PLAYER_COVER_SIZE, maxWidth)
                 val hi = maxOf(lo, maxWidth)
@@ -1444,8 +1444,8 @@ private fun PlayerScreen(vm: PlayerViewModel) {
 }
 
 /**
- * Кнопка очередей слева от названия: открывает окно выбора очереди (всего их четыре), в которую добавляется трек.
- * Значок закрашен цветом темы, если трек уже лежит хотя бы в одной очереди.
+ * Queue button to the left of the title: opens the queue picker window (there are four in total) the track is added to.
+ * The icon is filled with the theme color if the track is already in at least one queue.
  */
 @Composable
 private fun QueueButton(inQueue: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -1462,7 +1462,7 @@ private fun QueueButton(inQueue: Boolean, enabled: Boolean, onClick: () -> Unit)
     }
 }
 
-/** Круглая кнопка «i» в правом верхнем углу плеера: открывает окно со всеми данными о треке. */
+/** Round "i" button in the top right corner of the player: opens a window with all data about the track. */
 @Composable
 private fun TrackInfoButton(enabled: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1479,7 +1479,7 @@ private fun TrackInfoButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Сердечко справа от названия (как «плюс» в Spotify): открывает окно выбора плейлистов. Закрашено, если трек уже есть хотя бы в одном плейлисте. */
+/** Heart to the right of the title (like the "plus" in Spotify): opens the playlist picker window. Filled if the track is already in at least one playlist. */
 @Composable
 private fun SaveToPlaylistButton(saved: Boolean, trackKey: Any?, enabled: Boolean, onClick: () -> Unit) {
     AnimatedHeart(
@@ -1489,7 +1489,7 @@ private fun SaveToPlaylistButton(saved: Boolean, trackKey: Any?, enabled: Boolea
     )
 }
 
-/** Окно «О треке»: теги и свойства файла (без пути к папке). */
+/** "Track info" window: tags and file properties (without the folder path). */
 @Composable
 private fun TrackInfoDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -1531,8 +1531,8 @@ private fun TrackInfoDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> 
 }
 
 /**
- * Скруглённая плашка над обложкой: формат и качество играющего трека («MP3 / 192 kbps», «FLAC / 24 Bit – 96 kHz»).
- * Цвет зависит от «редкости» качества (см. [QualityTier]). Высота зарезервирована, чтобы обложка не прыгала при смене трека.
+ * Rounded badge above the cover: format and quality of the playing track ("MP3 / 192 kbps", "FLAC / 24 Bit – 96 kHz").
+ * The color depends on the quality "rarity" (see [QualityTier]). The height is reserved so the cover does not jump on track change.
  */
 @Composable
 private fun QualityBadge(info: AudioInfo?) {
@@ -1560,20 +1560,20 @@ private fun QualityBadge(info: AudioInfo?) {
 }
 
 /**
- * Быстрые настройки звука прямо в плеере: ряд кнопок «Bass», «Treble», «Subsonic», «EQ», «Speed».
- * Нажатие на «Bass», «Treble», «Subsonic» и «Speed» открывает окно с тем же переключателем и ползунком, что и в настройках;
- * «EQ» открывает эквалайзер. Включённые эффекты подсвечены акцентным цветом.
+ * Quick sound settings right in the player: a row of "Bass", "Treble", "Subsonic", "EQ", "Speed" buttons.
+ * Tapping "Bass", "Treble", "Subsonic" and "Speed" opens a window with the same switch and slider as in settings;
+ * "EQ" opens the equalizer. Enabled effects are highlighted in the accent color.
  */
 @Composable
 private fun SoundPanel(vm: PlayerViewModel) {
     var dialog by remember { mutableStateOf<Int?>(null) }
-    val lk = PowerSave.intensive // интенсивный режим: все кнопки заблокированы
+    val lk = PowerSave.intensive // intensive mode: all buttons are locked
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SoundButton("Bass", Icons.Default.Speaker, vm.bassEnabled && !lk, Modifier.weight(1f), lk) { dialog = 0 }
         SoundButton("Treble", Icons.Default.GraphicEq, vm.trebleEnabled && !lk, Modifier.weight(1f), lk) { dialog = 1 }
         SoundButton("Subsonic", Icons.Default.Waves, vm.subEnabled && !lk, Modifier.weight(1f), lk) { dialog = 2 }
         SoundButton("EQ", Icons.Default.Equalizer, vm.eqMode != EqMode.OFF && !lk, Modifier.weight(1f), lk) { vm.openPlayerEqualizer() }
-        // Включённая скорость показывается прямо на плитке («1,5x»)
+        // The enabled speed is shown right on the tile ("1.5x")
         SoundButton(
             if (vm.speedEnabled && !lk) speedLabel(vm.speedValue) else "Speed",
             Icons.Default.Speed, vm.speedEnabled && !lk, Modifier.weight(1f), lk,
@@ -1596,8 +1596,8 @@ private fun SoundPanel(vm: PlayerViewModel) {
 }
 
 /**
- * Кнопка быстрой настройки звука в минималистичном стиле: без фона и рамки, только значок и подпись.
- * Выключенная приглушена, включённая окрашена в акцентный цвет темы и получает маленькую точку снизу.
+ * Quick sound setting button in a minimalist style: no background or border, just an icon and a label.
+ * Off is dimmed, on is tinted with the theme accent color and gets a small dot below.
  */
 @Composable
 private fun SoundButton(label: String, icon: ImageVector, active: Boolean, modifier: Modifier, locked: Boolean = false, onClick: () -> Unit) {
@@ -1627,7 +1627,7 @@ private fun SoundButton(label: String, icon: ImageVector, active: Boolean, modif
     }
 }
 
-/** Общий вид настройки эффекта: заголовок, подпись, переключатель и ползунок. Одинаков для басов, требла и subsonic-фильтра. */
+/** Common look of an effect setting: title, caption, switch and slider. The same for bass, treble and the subsonic filter. */
 @Composable
 private fun FxControl(
     title: String,
@@ -1669,7 +1669,7 @@ private fun FxControl(
     }
 }
 
-/** Усиление басов: переключатель и ползунок 0...+15 дБ. Работает независимо от эквалайзера. */
+/** Bass boost: switch and a 0...+15 dB slider. Works independently of the equalizer. */
 @Composable
 private fun BassControl(vm: PlayerViewModel, modifier: Modifier = Modifier) = FxControl(
     title = stringResource(R.string.bass_title),
@@ -1684,7 +1684,7 @@ private fun BassControl(vm: PlayerViewModel, modifier: Modifier = Modifier) = Fx
     modifier = modifier,
 )
 
-/** Усиление требла (высоких частот): переключатель и ползунок 0...+15 дБ. */
+/** Treble (high frequency) boost: switch and a 0...+15 dB slider. */
 @Composable
 private fun TrebleControl(vm: PlayerViewModel, modifier: Modifier = Modifier) = FxControl(
     title = stringResource(R.string.treble_title),
@@ -1700,8 +1700,8 @@ private fun TrebleControl(vm: PlayerViewModel, modifier: Modifier = Modifier) = 
 )
 
 /**
- * Скорость воспроизведения: переключатель и ползунок от −3x (в 3 раза медленнее) до 3x (в 3 раза быстрее)
- * с шагом 0,1, плюс кнопки точной подстройки.
+ * Playback speed: switch and a slider from −3x (3 times slower) to 3x (3 times faster)
+ * in steps of 0.1, plus fine-tuning buttons.
  */
 @Composable
 private fun SpeedControl(vm: PlayerViewModel, modifier: Modifier = Modifier) {
@@ -1739,14 +1739,14 @@ private fun SpeedControl(vm: PlayerViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** «1,5x» — в 1,5 раза быстрее, «−1,5x» — в 1,5 раза медленнее. */
+/** "1.5x" means 1.5 times faster, "−1.5x" means 1.5 times slower. */
 private fun speedLabel(pos: Float): String {
     val v = AudioFx.speedLabelValue(pos)
     val num = "%.1f".format(kotlin.math.abs(v))
     return if (v < 0f) "−${num}x" else "${num}x"
 }
 
-/** Subsonic-фильтр (срез инфранизких частот): переключатель и ползунок интенсивности 0...100 %. */
+/** Subsonic filter (cutting infrasonic frequencies): switch and an intensity slider 0...100 %. */
 @Composable
 private fun SubsonicControl(vm: PlayerViewModel, modifier: Modifier = Modifier) = FxControl(
     title = stringResource(R.string.subsonic_title),
@@ -1771,9 +1771,9 @@ private fun eqModeLabel(mode: EqMode): String = stringResource(
 )
 
 /**
- * Полоса прогресса. Позиция читается на каждом кадре, но рисуется прямо в фазе отрисовки (drawBehind):
- * состояние читается внутри draw-блока, поэтому покадровые обновления вообще не вызывают перекомпозицию.
- * Перекомпонуется только подпись со временем, и то раз в секунду.
+ * Progress bar. The position is read on every frame but drawn right in the draw phase (drawBehind):
+ * the state is read inside the draw block, so per-frame updates cause no recomposition at all.
+ * Only the time label is recomposed, and only once a second.
  */
 @Composable
 private fun SeekBar(vm: PlayerViewModel, durationMs: Long) {
@@ -1785,7 +1785,7 @@ private fun SeekBar(vm: PlayerViewModel, durationMs: Long) {
         posState.longValue = vm.controller?.currentPosition ?: 0L
         if (vm.isPlaying) {
             while (true) {
-                // Обычно позиция читается на каждом кадре; в режимах энергосбережения — редко (раз в 0,25 или 1 с)
+                // Normally the position is read on every frame; in power saving modes rarely (every 0.25 or 1 s)
                 val tick = PowerSave.progressTickMs()
                 if (tick == 0L) withFrameNanos { } else delay(tick)
                 if (dragFraction == null) {
@@ -1880,13 +1880,13 @@ private fun PlayerControls(vm: PlayerViewModel) {
 }
 
 // =====================================================================
-// Настройки
+// Settings
 // =====================================================================
 
 @Composable
 private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // ----- Папка -----
+        // ----- Folder -----
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.music_folder), style = MaterialTheme.typography.titleMedium)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1908,8 +1908,8 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
             Button(onClick = pickFolder, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.choose_folder))
             }
-            // Одна кнопка. В интенсивном режиме это единственный способ обновить список (быстрое сканирование),
-            // в остальных режимах — полное пересканирование, как и раньше.
+            // One button. In intensive mode it is the only way to refresh the list (quick scan),
+            // in the other modes it is a full rescan, as before.
             FilledTonalButton(
                 onClick = { vm.rescan(force = !PowerSave.intensive) },
                 enabled = vm.folder != null && !vm.scanning,
@@ -1923,17 +1923,17 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // Загрузка из облака (Dropbox) в отдельную папку внутри папки с музыкой
+            // Cloud download (Dropbox) into a separate folder inside the music folder
             CloudSection(vm, pickFolder)
         }
 
         HorizontalDivider()
 
-        // ----- Стемы (ИИ): модели Open-Unmix -----
+        // ----- Stems (AI): Open-Unmix models -----
         StemSettingsSection()
         HorizontalDivider()
 
-        // ----- Тема -----
+        // ----- Theme -----
         Text(
             stringResource(R.string.theme),
             style = MaterialTheme.typography.titleMedium,
@@ -1955,7 +1955,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()
 
-        // ----- Энергоэффективность -----
+        // ----- Power efficiency -----
         Text(
             stringResource(R.string.power_title),
             style = MaterialTheme.typography.titleMedium,
@@ -1973,7 +1973,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()
 
-        // ----- Звук -----
+        // ----- Sound -----
         Text(
             stringResource(R.string.sound_title),
             style = MaterialTheme.typography.titleMedium,
@@ -2029,7 +2029,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()
 
-        // ----- Язык приложения -----
+        // ----- App language -----
         val appCtx = LocalContext.current
         val currentLanguage = remember { AppLocale.saved(appCtx) }
         var showLanguage by remember { mutableStateOf(false) }
@@ -2045,7 +2045,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
                 onSelect = { lang ->
                     showLanguage = false
                     if (lang != currentLanguage) {
-                        // Новый язык применяется при пересоздании активности (attachBaseContext); музыка и очередь живут во ViewModel и не прерываются
+                        // The new language is applied when the activity is recreated (attachBaseContext); music and the queue live in the ViewModel and are not interrupted
                         AppLocale.save(appCtx, lang)
                         appCtx.findActivity()?.recreate()
                     }
@@ -2055,7 +2055,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         }
         HorizontalDivider()
 
-        // ----- Безопасность -----
+        // ----- Security -----
         Text(
             stringResource(R.string.security_title),
             style = MaterialTheme.typography.titleMedium,
@@ -2067,7 +2067,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
             title = stringResource(R.string.lock_title),
             subtitle = stringResource(lockType.label),
             checked = lockType != LockType.NONE,
-            // Включение: сначала выбор вида блокировки; выключение: нужно ввести текущий код
+            // Enabling: first choose the lock type; disabling: the current code must be entered
             onChange = { on -> if (on) showLockType = true else AppLock.startDisable() },
         )
         if (lockType != LockType.NONE) {
@@ -2088,7 +2088,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()
 
-        // ----- Кэш и сброс -----
+        // ----- Cache and reset -----
         var showReset by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { vm.refreshCacheSize() }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2122,7 +2122,7 @@ private fun SettingsScreen(vm: PlayerViewModel, pickFolder: () -> Unit) {
     }
 }
 
-/** Кнопка с двумя нажатиями: первое «взводит» её (4 секунды), второе выполняет действие. */
+/** A two-tap button: the first tap "arms" it (for 4 seconds), the second performs the action. */
 @Composable
 internal fun TwoStepButton(label: String, armedLabel: String, onConfirm: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
@@ -2186,7 +2186,7 @@ private fun FactoryResetDialog(onConfirm: (clearCache: Boolean) -> Unit, onDismi
     )
 }
 
-/** Сбрасывает кэш обложек в памяти (вместе с очисткой дискового кэша). */
+/** Resets the in-memory cover cache (together with clearing the disk cache). */
 internal fun clearCoverMemoryCache() = coverCache.evictAll()
 
 @Composable
@@ -2210,16 +2210,16 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
 }
 
 // =====================================================================
-// Эквалайзер
+// Equalizer
 // =====================================================================
 
 /**
- * Экран эквалайзера. Открывается из настроек (fromPlayer = false) и из плеера (fromPlayer = true).
+ * Equalizer screen. Opened from settings (fromPlayer = false) and from the player (fromPlayer = true).
  *
- *  - Из настроек: можно выбирать режим. Ползунки активны только в режиме «для всех треков».
- *    В режиме «для каждого трека» они заблокированы (показывается сохранённая общая настройка).
- *  - Из плеера: режим переключать нельзя. Ползунки активны и в режиме «для всех треков» (меняется общая кривая),
- *    и в режиме «для каждого трека» (меняется кривая играющего трека).
+ *  - From settings: the mode can be chosen. Sliders are active only in "all tracks" mode.
+ *    In "per track" mode they are locked (the saved global setting is shown).
+ *  - From the player: the mode cannot be switched. Sliders are active both in "all tracks" mode (the global curve changes)
+ *    and in "per track" mode (the playing track's curve changes).
  */
 @Composable
 private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
@@ -2253,7 +2253,7 @@ private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
             Spacer(Modifier.height(8.dp))
         }
 
-        // Пояснение к текущему режиму: что именно сейчас меняют ползунки
+        // Explanation of the current mode: what exactly the sliders change right now
         val note = when (vm.eqMode) {
             EqMode.OFF ->
                 if (fromPlayer) {
@@ -2290,7 +2290,7 @@ private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
             )
         }
 
-        // Исключение текущего трека из общей настройки
+        // Excluding the current track from the global setting
         if (fromPlayer && vm.eqMode != EqMode.OFF) {
             val excluded = vm.currentExcludesGlobal
             Spacer(Modifier.height(4.dp))
@@ -2321,7 +2321,7 @@ private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
             Spacer(Modifier.height(12.dp))
         }
 
-        // Пресеты: работают так же, как ручная настройка (в режиме «для каждого трека» — только в плеере)
+        // Presets: work the same as manual adjustment (in "per track" mode only in the player)
         Text(
             stringResource(R.string.presets),
             style = MaterialTheme.typography.titleSmall,
@@ -2343,7 +2343,7 @@ private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
         }
         Spacer(Modifier.height(12.dp))
 
-        // 12 вертикальных ползунков
+        // 12 vertical sliders
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             for (i in 0 until AudioFx.BANDS) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2397,7 +2397,7 @@ private fun EqualizerScreen(vm: PlayerViewModel, fromPlayer: Boolean) {
     }
 }
 
-/** Эквалайзер, открытый из плеера: своя шапка со стрелкой «Назад» (возвращает в плеер) и без выбора режима. */
+/** Equalizer opened from the player: its own header with a "Back" arrow (returns to the player) and no mode choice. */
 @Composable
 private fun PlayerEqualizerScreen(vm: PlayerViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -2420,8 +2420,8 @@ private fun PlayerEqualizerScreen(vm: PlayerViewModel) {
 }
 
 /**
- * Вертикальный ползунок одной полосы эквалайзера (−12...+12 дБ, шаг 0,5 дБ).
- * Рисуется напрямую в Canvas, чтобы 12 ползунков работали быстро.
+ * Vertical slider of one equalizer band (−12...+12 dB, step 0.5 dB).
+ * Drawn directly on a Canvas so that 12 sliders run fast.
  */
 @Composable
 private fun BandSlider(
@@ -2487,7 +2487,7 @@ private fun BandSlider(
     )
 }
 
-/** Подпись полосы эквалайзера: «250», «1k», «3,5k» (десятичный знак и «к»/«k» зависят от языка). */
+/** Equalizer band label: "250", "1k", "3.5k" (the decimal separator and the "k" depend on the language). */
 @Composable
 private fun bandLabel(i: Int): String {
     val raw = AudioFx.BAND_LABELS[i]
@@ -2503,7 +2503,7 @@ private fun formatDb(v: Float): String = when {
 }
 
 // =====================================================================
-// Утилиты
+// Utilities
 // =====================================================================
 
 @Composable

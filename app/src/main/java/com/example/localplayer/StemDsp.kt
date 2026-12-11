@@ -17,11 +17,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /*
- * Разделение на стемы: вся математика без единого вызова Android API (поэтому её можно проверять обычным тестом на JVM).
+ * Stem separation: all the math with no Android API calls (so it can be verified by an ordinary JVM test).
  *
- * Open-Unmix (umxhq) работает с амплитудной спектрограммой: STFT 4096/1024 при 44,1 кГц, на выходе сети та же сетка
- * [канал, бин, кадр], а маска получается как «выход / вход». Сама сеть (ONNX Runtime) подключается через [MaskModel],
- * а здесь — всё остальное: STFT/ISTFT, нарезка на блоки с контекстом, ресемплер и запись WAV.
+ * Open-Unmix (umxhq) works on a magnitude spectrogram: STFT 4096/1024 at 44.1 kHz, the network output is the same grid
+ * [channel, bin, frame], and the mask is obtained as "output / input". The network itself (ONNX Runtime) is plugged in via [MaskModel],
+ * and here is everything else: STFT/ISTFT, cutting into blocks with context, the resampler and WAV writing.
  */
 
 internal object StemSpec {
@@ -30,15 +30,15 @@ internal object StemSpec {
     const val HOP = 1024
     const val BINS = N_FFT / 2 + 1
 
-    /** Полезная часть блока: 512 шагов STFT ≈ 11,9 с. Блок целиком проходит через каждую сеть за один вызов. */
+    /** Useful part of a block: 512 STFT steps ≈ 11.9 s. A whole block goes through each network in one call. */
     const val CORE = HOP * 512
 
-    /** Контекст с каждой стороны блока (≈ 2 с): двунаправленная LSTM к краям куска работает хуже, поэтому края отбрасываются. */
+    /** Context on each side of a block (≈ 2 s): a bidirectional LSTM works worse near the edges of a chunk, so the edges are discarded. */
     const val CONTEXT = HOP * 86
 
     const val MAX_SEGMENT = CORE + 2 * CONTEXT
 
-    /** Наибольшее число кадров STFT в одном блоке (центрированный STFT: 1 + длина / шаг). */
+    /** Maximum number of STFT frames in one block (centered STFT: 1 + length / hop). */
     const val MAX_FRAMES = 1 + MAX_SEGMENT / HOP
 
     fun chunkCount(totalFrames: Long): Int = ((totalFrames + CORE - 1) / CORE).toInt()
@@ -49,9 +49,9 @@ internal object StemSpec {
 // =====================================================================
 
 /**
- * Центрированный STFT с периодическим окном Хэннинга и отражением на краях (как `torch.stft(center=True)`).
- * Оба канала считаются одним комплексным БПФ: левый кладётся в действительную часть, правый — в мнимую,
- * а потом спектры разделяются по симметрии. Объект хранит рабочие буферы: использовать из одного потока.
+ * Centered STFT with a periodic Hann window and reflection at the edges (like `torch.stft(center=True)`).
+ * Both channels are computed with one complex FFT: left goes into the real part, right into the imaginary part,
+ * and then the spectra are separated by symmetry. The object holds working buffers: use it from one thread.
  */
 internal class StemStft {
     private val n = StemSpec.N_FFT
@@ -76,13 +76,13 @@ internal class StemStft {
     private val re = DoubleArray(n)
     private val im = DoubleArray(n)
 
-    /** Спектр последнего разобранного кадра (бины 0..N/2). После [analyze] их можно менять (маска) и отдавать в [synthesize]. */
+    /** Spectrum of the last analyzed frame (bins 0..N/2). After [analyze] they can be modified (mask) and passed to [synthesize]. */
     val lRe = DoubleArray(bins)
     val lIm = DoubleArray(bins)
     val rRe = DoubleArray(bins)
     val rIm = DoubleArray(bins)
 
-    /** Прямое БПФ на месте. */
+    /** In-place forward FFT. */
     private fun fft(xr: DoubleArray, xi: DoubleArray) {
         for (i in 0 until n) {
             val j = rev[i]
@@ -116,7 +116,7 @@ internal class StemStft {
         }
     }
 
-    /** Отражение индекса за краями сигнала длиной [len] (без повтора крайнего отсчёта). */
+    /** Reflection of an index beyond the signal edges for a signal of length [len] (without repeating the edge sample). */
     private fun reflect(idx: Int, len: Int): Int {
         if (len == 1) return 0
         val period = 2 * (len - 1)
@@ -125,10 +125,10 @@ internal class StemStft {
         return if (j < len) j else period - j
     }
 
-    /** Число кадров STFT для сигнала длиной [len]. */
+    /** Number of STFT frames for a signal of length [len]. */
     fun frameCount(len: Int): Int = 1 + len / hop
 
-    /** Разбирает кадр [frame] сигнала ([l], [r], длина [len]) в [lRe]..[rIm]. */
+    /** Analyzes frame [frame] of the signal ([l], [r], length [len]) into [lRe]..[rIm]. */
     fun analyze(l: FloatArray, r: FloatArray, len: Int, frame: Int) {
         val start = frame * hop - n / 2
         for (i in 0 until n) {
@@ -148,8 +148,8 @@ internal class StemStft {
     }
 
     /**
-     * Обратное преобразование кадра из переданных спектров (бины 0..N/2) с наложением в [accL]/[accR]
-     * (оконная функция применяется ещё раз). Результат нужно разделить на [addEnvelope].
+     * Inverse transform of a frame from the given spectra (bins 0..N/2) with overlap-add into [accL]/[accR]
+     * (the window function is applied once more). The result must be divided by [addEnvelope].
      */
     fun synthesize(
         frame: Int, len: Int,
@@ -157,7 +157,7 @@ internal class StemStft {
         accL: FloatArray, accR: FloatArray,
     ) {
         val half = n / 2
-        // Z = L + i·R для всех бинов; верхняя половина восстанавливается из эрмитовой симметрии
+        // Z = L + i·R for all bins; the upper half is restored from Hermitian symmetry
         for (k in 0..half) {
             re[k] = sLRe[k] - sRIm[k]
             im[k] = sLIm[k] + sRRe[k]
@@ -167,7 +167,7 @@ internal class StemStft {
             re[k] = sLRe[j] + sRIm[j]
             im[k] = sRRe[j] - sLIm[j]
         }
-        // Обратное БПФ через прямое со сменой местами действительной и мнимой частей
+        // Inverse FFT via the forward one with the real and imaginary parts swapped
         fft(im, re)
         val scale = 1.0 / n
         val start = frame * hop - n / 2
@@ -180,7 +180,7 @@ internal class StemStft {
         }
     }
 
-    /** Добавляет к [env] квадрат окна кадра: на сумму делится результат наложения в конце блока. */
+    /** Adds the squared frame window to [env]: the overlap-add result is divided by the sum at the end of a block. */
     fun addEnvelope(frame: Int, len: Int, env: FloatArray) {
         val start = frame * hop - n / 2
         for (i in 0 until n) {
@@ -192,40 +192,40 @@ internal class StemStft {
 }
 
 // =====================================================================
-// Обработка блоками
+// Block processing
 // =====================================================================
 
-/** Сеть, превращающая амплитуды в амплитуды стема. Тензор: [1, 2, 2049, frames], индекс = (канал · 2049 + бин) · frames + кадр. */
+/** A network that turns magnitudes into stem magnitudes. Tensor: [1, 2, 2049, frames], index = (channel · 2049 + bin) · frames + frame. */
 internal interface MaskModel {
-    /** Запускает сеть на [mag] (ровно 2·2049·[frames] чисел) и отдаёт выход в [consume] (буфер действителен только внутри вызова). */
+    /** Runs the network on [mag] (exactly 2·2049·[frames] numbers) and passes the output to [consume] (the buffer is valid only inside the call). */
     fun run(mag: FloatBuffer, frames: Int, consume: (FloatBuffer) -> Unit)
 }
 
-/** Исходный звук: 44,1 кГц, стерео, float, весь трек. */
+/** Source audio: 44.1 kHz, stereo, float, the whole track. */
 internal interface PcmSource {
     val frames: Long
     fun read(start: Long, count: Int, l: FloatArray, r: FloatArray)
 }
 
-/** Приёмник готового звука: куски приходят подряд, без пропусков. */
+/** Receiver of the finished audio: chunks arrive one after another, with no gaps. */
 internal fun interface StemOutput {
     fun write(l: FloatArray, r: FloatArray, offset: Int, count: Int)
 }
 
 /**
- * Разделение трека несколькими сетями сразу с выдачей ОДНОГО трека: суммы выбранных стемов. Память не зависит от длины
- * трека: в каждый момент в работе один блок.
+ * Separating a track with several networks at once, producing ONE track: the sum of the selected stems. Memory does not depend on
+ * track length: one block is in progress at any moment.
  *
- * Блок = [StemSpec.CORE] отсчётов полезной части + [StemSpec.CONTEXT] контекста с обеих сторон. Спектр микса считается
- * дважды (до сетей и после), зато комплексный спектр не нужно хранить.
+ * A block = [StemSpec.CORE] samples of the useful part + [StemSpec.CONTEXT] of context on both sides. The mix spectrum is computed
+ * twice (before the networks and after), but the complex spectrum does not need to be stored.
  *
- * Как оценки сетей превращаются в маску:
- *  - [normalize] = true («мягкая маска», как в штатном пайплайне Open-Unmix): маска сети j = v_j² / Σ v_k². Маски всех
- *    сетей в сумме дают единицу, поэтому стемы складываются обратно в оригинал, и «всё, кроме баса» — это ровно микс без
- *    баса. Нужны оценки ВСЕХ сетей. Бины, где ни одна сеть ничего не оценила (выше ~16 кГц), целиком отдаются сети
- *    [residual] («остальное»), если она есть.
- *  - [normalize] = false: каждая маска сама по себе, выход / вход (0..1); сумма выбранных ограничивается единицей.
- * Итоговая маска = сумма масок выбранных сетей; она применяется к спектру микса за одно обратное преобразование.
+ * How network estimates turn into a mask:
+ *  - [normalize] = true ("soft mask", as in the standard Open-Unmix pipeline): mask of network j = v_j² / Σ v_k². Masks of all
+ *    networks sum to one, so the stems add back to the original, and "everything except bass" is exactly the mix without
+ *    bass. Needs the estimates of ALL networks. Bins where no network estimated anything (above ~16 kHz) go entirely to the
+ *    [residual] network ("other"), if there is one.
+ *  - [normalize] = false: each mask on its own, output / input (0..1); the sum of the selected ones is capped at one.
+ * The final mask = the sum of the masks of the selected networks; it is applied to the mix spectrum with a single inverse transform.
  */
 internal class StemPass(
     private val src: PcmSource,
@@ -257,8 +257,8 @@ internal class StemPass(
     private val eR = FloatArray(m)
 
     /**
-     * [select] — какие сети входят в итоговый трек; результат уходит в [output]. [onStep] вызывается после каждого запуска
-     * сети: (сделано, всего), всего = блоки × сети. [cancelled] проверяется перед каждым запуском сети.
+     * [select] is which networks go into the final track; the result goes to [output]. [onStep] is called after each network
+     * run: (done, total), total = blocks × networks. [cancelled] is checked before each network run.
      */
     fun run(
         select: List<Boolean>,
@@ -293,7 +293,7 @@ internal class StemPass(
         val frames = stft.frameCount(len)
         val count = 2 * bins * frames
 
-        // 1. Амплитудная спектрограмма микса
+        // 1. Magnitude spectrogram of the mix
         tensor.clear()
         tensor.limit(count)
         for (f in 0 until frames) {
@@ -304,7 +304,7 @@ internal class StemPass(
             }
         }
 
-        // 2. Каждая сеть оценивает свой стем; оценки сохраняются (маски нужны по всем сразу)
+        // 2. Each network estimates its stem; the estimates are kept (masks need all of them at once)
         for (j in 0 until m) {
             if (cancelled()) throw java.util.concurrent.CancellationException()
             models[j].run(tensor, frames) { out ->
@@ -315,7 +315,7 @@ internal class StemPass(
             onModel(j)
         }
 
-        // 3. Суммарная маска выбранных стемов -> спектр -> обратное преобразование
+        // 3. Total mask of the selected stems -> spectrum -> inverse transform
         java.util.Arrays.fill(accL, 0, len, 0f)
         java.util.Arrays.fill(accR, 0, len, 0f)
         java.util.Arrays.fill(env, 0, len, 0f)
@@ -339,7 +339,7 @@ internal class StemPass(
             stft.addEnvelope(f, len, env)
         }
 
-        // 4. Нормировка на сумму квадратов окна и отдача полезной части
+        // 4. Normalize by the sum of squared windows and output the useful part
         for (i in 0 until len) {
             val e = env[i]
             if (e > 1e-6f) {
@@ -350,7 +350,7 @@ internal class StemPass(
         output.write(accL, accR, coreOffset, coreLen)
     }
 
-    /** Итоговая маска одного бина одного канала: сумма масок выбранных сетей ([v] — оценки сетей, [input] — амплитуда микса). */
+    /** Final mask of one bin of one channel: the sum of the masks of the selected networks ([v] are the network estimates, [input] is the mix magnitude). */
     private fun gain(v: FloatArray, input: Float, select: List<Boolean>): Float {
         var g = 0f
         if (normalize) {
@@ -369,10 +369,10 @@ internal class StemPass(
 }
 
 // =====================================================================
-// Файлы
+// Files
 // =====================================================================
 
-/** Звук во временном файле: float32, стерео, чередуется (L R L R…), порядок байт — родной. */
+/** Audio in a temp file: float32, stereo, interleaved (L R L R…), native byte order. */
 internal class FloatPcmFile(private val file: File) : PcmSource, Closeable {
 
     private val raf = RandomAccessFile(file, "r")
@@ -407,7 +407,7 @@ internal class FloatPcmFile(private val file: File) : PcmSource, Closeable {
     }
 }
 
-/** Запись временного файла для [FloatPcmFile]. */
+/** Writing the temp file for [FloatPcmFile]. */
 internal class FloatPcmWriter(file: File) : Closeable {
     private val out = java.io.FileOutputStream(file)
     private val bytes = ByteBuffer.allocate(1 shl 16).order(ByteOrder.nativeOrder())
@@ -439,7 +439,7 @@ internal class FloatPcmWriter(file: File) : Closeable {
     }
 }
 
-/** WAV, 16 бит, стерео, 44,1 кГц. Размер данных известен заранее (длина трека не меняется), поэтому заголовок пишется сразу. */
+/** WAV, 16-bit, stereo, 44.1 kHz. The data size is known in advance (the track length does not change), so the header is written right away. */
 internal class WavWriter(private val out: OutputStream, frames: Long) : StemOutput, Closeable {
 
     private var scratch = ByteArray(0)
@@ -454,10 +454,10 @@ internal class WavWriter(private val out: OutputStream, frames: Long) : StemOutp
         h.put("fmt ".toByteArray(Charsets.US_ASCII))
         h.putInt(16)
         h.putShort(1) // PCM
-        h.putShort(2) // каналы
+        h.putShort(2) // channels
         h.putInt(StemSpec.SAMPLE_RATE)
         h.putInt(StemSpec.SAMPLE_RATE * 4)
-        h.putShort(4) // байт на кадр
+        h.putShort(4) // bytes per frame
         h.putShort(16)
         h.put("data".toByteArray(Charsets.US_ASCII))
         h.putInt(dataBytes.toInt())
@@ -485,12 +485,12 @@ internal class WavWriter(private val out: OutputStream, frames: Long) : StemOutp
 }
 
 // =====================================================================
-// Ресемплер
+// Resampler
 // =====================================================================
 
 /**
- * Потоковый ресемплер на оконном sinc (полифазный, по 14 нулей ядра с каждой стороны, окно Блэкмана), стерео.
- * Нужен только если у трека не 44,1 кГц: сеть обучена на 44,1 кГц. Срез — 95% от половины меньшей из частот.
+ * Streaming resampler on a windowed sinc (polyphase, 14 kernel zeros on each side, Blackman window), stereo.
+ * Needed only if the track is not 44.1 kHz: the network is trained at 44.1 kHz. The cutoff is 95% of half the lower of the two rates.
  */
 internal class StemResampler(private val inRate: Int, private val outRate: Int = StemSpec.SAMPLE_RATE) {
 
@@ -506,7 +506,7 @@ internal class StemResampler(private val inRate: Int, private val outRate: Int =
 
     private var hl = FloatArray(1 shl 14)
     private var hr = FloatArray(1 shl 14)
-    private var hStart = -half.toLong() // абсолютный индекс hl[0]; отсчёты до начала трека — нули
+    private var hStart = -half.toLong() // absolute index of hl[0]; samples before the start of the track are zeros
     private var hCount = half
     private var outIdx = 0L
 
@@ -519,7 +519,7 @@ internal class StemResampler(private val inRate: Int, private val outRate: Int =
             var sum = 0.0
             val row = DoubleArray(taps)
             for (t in 0 until taps) {
-                val x = (t - half + 1) - frac // расстояние от отсчёта до момента выхода, в отсчётах входа
+                val x = (t - half + 1) - frac // distance from the sample to the output moment, in input samples
                 val s = if (x == 0.0) fc else sin(PI * fc * x) / (PI * x)
                 val u = x / half
                 val w = if (u <= -1.0 || u >= 1.0) 0.0 else 0.42 + 0.5 * cos(PI * u) + 0.08 * cos(2 * PI * u)
@@ -530,13 +530,13 @@ internal class StemResampler(private val inRate: Int, private val outRate: Int =
         }
     }
 
-    /** Добавляет [n] входных отсчётов; готовые выходные отдаёт в [sink]. */
+    /** Adds [n] input samples; passes the ready output ones to [sink]. */
     fun process(l: FloatArray, r: FloatArray, n: Int, sink: (FloatArray, FloatArray, Int) -> Unit) {
         append(l, r, n)
         produce(sink)
     }
 
-    /** Конец трека: дописывает тишину, чтобы вышли последние отсчёты. */
+    /** End of the track: appends silence so the last samples come out. */
     fun finish(sink: (FloatArray, FloatArray, Int) -> Unit) {
         val z = FloatArray(half)
         append(z, z, half)
@@ -592,7 +592,7 @@ internal class StemResampler(private val inRate: Int, private val outRate: Int =
             }
         }
         if (filled > 0) sink(oL, oR, filled)
-        // Забываем то, что следующим выходным отсчётам уже не понадобится
+        // Forget what the next output samples will no longer need
         val nextI0 = if (exact) (outIdx * downR) / upR else floor(outIdx.toDouble() * inRate / outRate).toLong()
         val drop = (nextI0 - half + 1 - hStart).toInt()
         if (drop > 0 && drop <= hCount) {

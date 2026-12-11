@@ -66,25 +66,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // =====================================================================
-// Перетаскивание элементов списка (долгое нажатие + движение)
+// Dragging list items (long press + move)
 // =====================================================================
 
-/** Обработчики, которые экран передаёт в [ReorderState]. */
+/** Handlers the screen passes to [ReorderState]. */
 class ReorderCallbacks(
-    /** Можно ли перетаскивать элемент с таким ключом (заголовки и кнопки списка — нельзя). */
+    /** Whether the item with this key can be dragged (list headers and buttons cannot). */
     val canDrag: (Any) -> Boolean,
-    /** Начало перетаскивания: экран копирует показанный список в рабочий. */
+    /** Drag start: the screen copies the shown list into a working one. */
     val onStart: () -> Unit,
-    /** Элемент [from] нужно поставить на место элемента [to] в рабочем списке. */
+    /** Item [from] must be moved to the place of item [to] in the working list. */
     val onMove: (from: Any, to: Any) -> Unit,
-    /** Конец перетаскивания: экран сохраняет новый порядок. */
+    /** Drag end: the screen saves the new order. */
     val onEnd: () -> Unit,
 )
 
 /**
- * Состояние перетаскивания в LazyColumn. Во время жеста элемент «висит» под пальцем ([offset] — смещение
- * от его места в списке), а соседи расступаются, когда центр элемента заходит на их место.
- * У верхней и нижней кромки список сам прокручивается.
+ * Drag state in a LazyColumn. During the gesture the item "hangs" under the finger ([offset] is the shift
+ * from its place in the list), and neighbors make room when the item's center enters their place.
+ * Near the top and bottom edges the list scrolls by itself.
  */
 @Stable
 class ReorderState internal constructor(
@@ -106,7 +106,7 @@ class ReorderState internal constructor(
     private var settleJob: Job? = null
     private var ending = false
 
-    // После перестановки layout обновляется не сразу: до этого момента новые перестановки не делаем
+    // After a reorder the layout does not update immediately: until then we make no new reorders
     private var pendingIndex = -1
     private var pendingSince = 0L
 
@@ -142,7 +142,7 @@ class ReorderState internal constructor(
         ending = true
         scrollJob?.cancel()
         cb.onEnd()
-        // Элемент плавно «садится» на своё место
+        // The item smoothly "settles" into its place
         settleJob = scope.launch {
             Animatable(offset).animateTo(0f, mtween(140)) { offset = value }
             draggedKey = null
@@ -172,7 +172,7 @@ class ReorderState internal constructor(
 
         cb.onMove(key, target.key)
 
-        // LazyColumn сам «следует» за переставленным элементом по ключу; возвращаем прежнюю прокрутку
+        // LazyColumn itself "follows" the moved item by key; we restore the previous scroll position
         list.requestScrollToItem(firstIndex, firstOffset)
         offset -= (newLayoutOffset - cur.offset)
         pendingIndex = target.index
@@ -197,7 +197,7 @@ class ReorderState internal constructor(
         }
     }
 
-    /** Жесты для строки списка: долгое нажатие запускает перетаскивание. */
+    /** Gestures for a list row: a long press starts dragging. */
     internal fun gestureModifier(key: Any): Modifier = Modifier.pointerInput(key) {
         detectDragGesturesAfterLongPress(
             onDragStart = { onDragStart(key) },
@@ -230,8 +230,8 @@ fun rememberReorderState(list: LazyListState, callbacks: ReorderCallbacks): Reor
 }
 
 /**
- * Модификатор строки списка с поддержкой перетаскивания: анимация перестановки соседей,
- * а у поднятой строки — смещение под палец, тень и показ поверх остальных.
+ * List row modifier with drag support: neighbor reorder animation,
+ * and for the lifted row, an offset under the finger, a shadow and drawing above the rest.
  */
 @Composable
 fun LazyItemScope.reorderableItem(state: ReorderState, key: Any): Modifier {
@@ -239,10 +239,10 @@ fun LazyItemScope.reorderableItem(state: ReorderState, key: Any): Modifier {
     val shadow = with(LocalDensity.current) { 10.dp.toPx() }
     return Modifier
         .animateItem(
-            // Без появления/исчезания: при быстрой прокрутке ползунком строки иначе «проявляются» около секунды
+            // No appear/disappear: with fast scrolling by the thumb, rows would otherwise "fade in" for about a second
             fadeInSpec = null,
             fadeOutSpec = null,
-            // У поднятой строки анимацию места отключаем: её положение задаёт палец
+            // For the lifted row the placement animation is off: its position is set by the finger
             placementSpec = if (dragged || FastScroll.active || PowerSave.reduceMotion) null else mspring(
                 stiffness = Spring.StiffnessMediumLow,
                 visibilityThreshold = IntOffset.VisibilityThreshold,
@@ -264,12 +264,12 @@ fun LazyItemScope.reorderableItem(state: ReorderState, key: Any): Modifier {
 }
 
 // =====================================================================
-// Полоска сортировки
+// Sort bar
 // =====================================================================
 
 /**
- * Тонкая полоска над списком: слева выбор типа сортировки, справа переключатель направления
- * («По возрастанию» / «По убыванию»).
+ * Thin bar above the list: on the left the sort type picker, on the right the direction toggle
+ * ("Ascending" / "Descending").
  */
 @Composable
 fun SortBar(
@@ -292,7 +292,7 @@ fun SortBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // ----- Тип сортировки -----
+            // ----- Sort type -----
             Box(Modifier.weight(1f, fill = false)) {
                 Row(
                     Modifier
@@ -334,7 +334,7 @@ fun SortBar(
                 }
             }
 
-            // ----- Направление -----
+            // ----- Direction -----
             Row(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))

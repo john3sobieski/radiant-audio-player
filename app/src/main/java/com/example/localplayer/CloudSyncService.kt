@@ -14,8 +14,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Скачивание из облака идёт в сервисе переднего плана (тип dataSync): так загрузка не обрывается,
- * когда приложение уходит в фон. Само скачивание выполняет [CloudSync.download].
+ * Downloading from the cloud runs in a foreground service (dataSync type): this way the download is not cut off
+ * when the app goes to background. The download itself is done by [CloudSync.download].
  */
 class CloudSyncService : Service() {
 
@@ -73,7 +73,7 @@ class CloudSyncService : Service() {
             .build()
     }
 
-    /** Загрузка закончилась (успешно, с ошибкой или отменой). Если приложение закрыто, сообщаем итог уведомлением. */
+    /** Download finished (successfully, with an error or cancelled). If the app is closed, the result is reported with a notification. */
     private fun finish(nm: NotificationManager) {
         stopForeground(STOP_FOREGROUND_REMOVE)
         val n = CloudSync.notice

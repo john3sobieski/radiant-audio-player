@@ -15,10 +15,10 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Создание стемов и загрузка моделей идут в сервисе переднего плана (тип dataSync): работа занимает минуты,
- * и без сервиса система остановила бы её, как только приложение уйдёт в фон. Саму работу выполняет [Stems.execute].
- * Пока идёт работа, держится частичная блокировка процессора (с потолком по времени), иначе при погашенном экране
- * процессор засыпает и разбор растягивается в разы.
+ * Stem creation and model downloads run in a foreground service (dataSync type): the work takes minutes,
+ * and without a service the system would stop it as soon as the app goes to background. The work itself is done by [Stems.execute].
+ * While work runs, a partial CPU wake lock is held (with a timeout), otherwise with the screen off the
+ * CPU sleeps and processing slows down several times over.
  */
 class StemService : Service() {
 
@@ -102,7 +102,7 @@ class StemService : Service() {
             .build()
     }
 
-    /** Работа закончилась (успешно, с ошибкой или отменой). Если приложение закрыто, итог сообщаем уведомлением. */
+    /** Work finished (successfully, with an error or cancelled). If the app is closed, the result is reported with a notification. */
     private fun finish(nm: NotificationManager) {
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -127,7 +127,7 @@ class StemService : Service() {
         private const val NOTIF_DONE = 4302
         private const val ACTION_CANCEL = "com.example.localplayer.STEMS_CANCEL"
 
-        /** Потолок на случай сбоя: даже если работа зависла, процессор не остаётся занятым навсегда. */
+        /** Safety cap: even if the work hangs, the CPU is not kept busy forever. */
         private const val WAKE_LOCK_MAX_MS = 3 * 60 * 60 * 1000L
 
         fun start(ctx: Context) {

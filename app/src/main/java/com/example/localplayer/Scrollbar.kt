@@ -46,11 +46,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Контейнер для списка с быстрой прокруткой: поверх [content] (LazyColumn с состоянием [state]) рисуется
- * ползунок, за который можно «тянуть» список. Ползунок появляется при прокрутке и плавно гаснет через
- * пару секунд; во время перетаскивания рядом показывается номер элемента.
+ * Container for a list with fast scroll: on top of [content] (a LazyColumn with state [state]) a
+ * thumb is drawn that you can drag to move the list. The thumb appears on scroll and fades out smoothly after
+ * a couple of seconds; during dragging the item number is shown beside it.
  *
- * [headerCount] — сколько элементов в начале списка не являются строками (заголовки, кнопки): они не учитываются в номере.
+ * [headerCount] is how many items at the start of the list are not rows (headers, buttons): they are not counted in the number.
  */
 @Composable
 fun FastScrollContainer(
@@ -65,12 +65,12 @@ fun FastScrollContainer(
     }
 }
 
-/** Идёт ли перетаскивание ползунка: на это время анимации строк (перемещение/появление) отключаются, иначе видны «призраки». */
+/** Whether the thumb is being dragged: during that time row animations (move/appear) are off, otherwise "ghosts" are visible. */
 object FastScroll {
     var active by mutableStateOf(false)
 }
 
-private val THUMB_TOUCH_WIDTH = 20.dp   // узкая зона у самого края: не мешает кнопке «⋮» в строках
+private val THUMB_TOUCH_WIDTH = 20.dp   // narrow zone at the very edge: does not interfere with the "⋮" button in rows
 private val THUMB_TOUCH_HEIGHT = 56.dp
 private const val DRAG_SMOOTHING_MS = 70f
 
@@ -81,8 +81,8 @@ private fun FastScrollbar(state: LazyListState, headerCount: Int, modifier: Modi
     var heightPx by remember { mutableIntStateOf(0) }
 
     var dragging by remember { mutableStateOf(false) }
-    var target by remember { mutableFloatStateOf(0f) }   // куда тянет палец (0..1)
-    var smooth by remember { mutableFloatStateOf(0f) }   // сглаженное положение во время перетаскивания
+    var target by remember { mutableFloatStateOf(0f) }   // where the finger pulls (0..1)
+    var smooth by remember { mutableFloatStateOf(0f) }   // smoothed position during dragging
 
     val scrollable by remember { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
     val listFraction by remember { derivedStateOf { scrollFraction(state, headerCount) } }
@@ -92,7 +92,7 @@ private fun FastScrollbar(state: LazyListState, headerCount: Int, modifier: Modi
         label = "thumbPos",
     )
 
-    // Показ: при прокрутке и ещё немного после неё
+    // Show: while scrolling and for a bit after
     var shown by remember { mutableStateOf(false) }
     val scrolling = state.isScrollInProgress
     LaunchedEffect(scrolling, dragging) {
@@ -111,7 +111,7 @@ private fun FastScrollbar(state: LazyListState, headerCount: Int, modifier: Modi
     LaunchedEffect(dragging) { FastScroll.active = dragging }
     DisposableEffect(Unit) { onDispose { FastScroll.active = false } }
 
-    // Пока тянем: положение ползунка/списка плавно догоняет палец
+    // While dragging: the thumb/list position smoothly catches up with the finger
     LaunchedEffect(dragging) {
         if (!dragging) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -122,7 +122,7 @@ private fun FastScrollbar(state: LazyListState, headerCount: Int, modifier: Modi
             val prev = smooth
             smooth += (target - smooth) * (1f - exp(-dtMs / DRAG_SMOOTHING_MS))
             if (kotlin.math.abs(smooth - target) < 0.0002f) smooth = target
-            // Не дёргаем список, пока положение не изменилось
+            // Do not jerk the list while the position has not changed
             if (smooth != prev) scrollToFraction(state, smooth, headerCount)
         }
     }
@@ -192,8 +192,8 @@ private fun FastScrollbar(state: LazyListState, headerCount: Int, modifier: Modi
 }
 
 /**
- * Длина «пути» прокрутки в элементах. Считается по средней высоте строк и высоте экрана, а не по числу
- * видимых элементов (оно прыгает вместе с заголовком списка и давало подёргивание).
+ * Length of the scroll "path" in items. Computed from the average row height and screen height, not from the number of
+ * visible items (it jumps together with the list header and caused jitter).
  */
 private fun scrollSpan(state: LazyListState, headerCount: Int): Float {
     val info = state.layoutInfo
@@ -206,7 +206,7 @@ private fun scrollSpan(state: LazyListState, headerCount: Int): Float {
     return max(1f, total - fit)
 }
 
-/** Положение списка как число 0..1 (по индексу первого видимого элемента и сдвигу внутри него). */
+/** List position as a number 0..1 (by the index of the first visible item and the offset within it). */
 private fun scrollFraction(state: LazyListState, headerCount: Int): Float {
     val info = state.layoutInfo
     val visible = info.visibleItemsInfo

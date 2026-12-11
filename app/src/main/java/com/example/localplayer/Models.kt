@@ -11,16 +11,16 @@ data class Track(
     val durationMs: Long,
     val trackNo: Int,
     val info: AudioInfo = AudioInfo(),
-    /** Дата изменения файла (мс): нужна для сортировки «по дате файла». */
+    /** File modification date (ms): needed for sorting "by file date". */
     val modified: Long = 0L,
-    /** Когда трек впервые появился в библиотеке плеера (мс). 0 — неизвестно. */
+    /** When the track first appeared in the player's library (ms). 0 means unknown. */
     val added: Long = 0L,
-    /** Файл с текстом песни рядом с треком (.lrc или .txt с тем же именем). null — такого файла нет. */
+    /** Lyrics file next to the track (.lrc or .txt with the same name). null means no such file. */
     val lyricsUri: String? = null,
-    /** Текст песни зашит в теги самого файла (ID3 USLT/SYLT, Vorbis LYRICS, M4A ©lyr). */
+    /** Lyrics embedded in the file's own tags (ID3 USLT/SYLT, Vorbis LYRICS, M4A ©lyr). */
     val tagLyrics: Boolean = false,
 ) {
-    /** Для этого трека найден хоть какой-то источник текста (проверяется при каждом сканировании папки). */
+    /** Some lyrics source was found for this track (checked on every folder scan). */
     val hasLyrics: Boolean get() = lyricsUri != null || tagLyrics
 }
 
@@ -39,21 +39,21 @@ data class Playlist(
     val updatedAt: Long = 0L,
 )
 
-/** Плейлист по умолчанию: его нельзя удалить или переименовать, он всегда закреплён вверху списка. */
+/** Default playlist: it cannot be deleted or renamed, and it is always pinned at the top of the list. */
 const val FAVORITES_ID = "favorites"
-/** Имя, под которым плейлист хранится в файле. На экране показывается перевод `R.string.favorites_name`, а не это значение. */
+/** The name the playlist is stored under in the file. The screen shows the translation `R.string.favorites_name`, not this value. */
 const val FAVORITES_NAME = "Понравившиеся треки"
 
-/** Количество очередей: всегда ровно четыре, их нельзя ни создать, ни удалить. */
+/** Number of queues: always exactly four, they can be neither created nor deleted. */
 const val QUEUE_COUNT = 4
 
-/** Очередь прослушивания. Всего их [QUEUE_COUNT]; у каждой фиксированный номер [id] (0..3), имя «Очередь N» берётся из ресурсов. */
+/** Listening queue. There are [QUEUE_COUNT] of them; each has a fixed number [id] (0..3), the name "Queue N" comes from resources. */
 data class PlayQueue(
     val id: Int,
     val trackUris: List<String>,
 )
 
-/** Тема оформления. По умолчанию — [SYSTEM]: следует за настройкой телефона. */
+/** Appearance theme. Default is [SYSTEM]: follows the phone's setting. */
 enum class ThemeMode(@StringRes val label: Int, @StringRes val description: Int) {
     LIGHT(R.string.theme_light, R.string.theme_light_desc),
     DARK(R.string.theme_dark, R.string.theme_dark_desc),
@@ -61,13 +61,13 @@ enum class ThemeMode(@StringRes val label: Int, @StringRes val description: Int)
 }
 
 /**
- * Служебные значения «нет альбома» / «нет исполнителя»: хранятся в кэше библиотеки и в ключах альбомов, поэтому не меняются
- * с языком. На экране вместо них показываются `R.string.no_album` и `R.string.unknown_artist`.
+ * Service values "no album" / "no artist": stored in the library cache and in album keys, so they do not change
+ * with the language. The screen shows `R.string.no_album` and `R.string.unknown_artist` instead.
  */
 const val NO_ALBUM = "Без альбома"
 const val NO_ARTIST = "Неизвестный исполнитель"
 
-/** Способы сортировки списков. [MANUAL] — порядок, который пользователь задал перетаскиванием. */
+/** Sort modes for lists. [MANUAL] is the order the user set by dragging. */
 enum class SortKey(@StringRes val label: Int) {
     MANUAL(R.string.sort_manual),
     NAME(R.string.sort_name),

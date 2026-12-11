@@ -2,7 +2,7 @@ package com.example.localplayer
 
 import androidx.annotation.StringRes
 
-/** Готовая кривая эквалайзера: 12 значений в дБ для полос 32 Гц … 16 кГц (см. [AudioFx.BAND_FREQS]). */
+/** A ready-made equalizer curve: 12 values in dB for bands 32 Hz … 16 kHz (see [AudioFx.BAND_FREQS]). */
 data class EqPreset(@StringRes val name: Int, val gains: List<Float>)
 
 val EQ_PRESETS: List<EqPreset> = listOf(

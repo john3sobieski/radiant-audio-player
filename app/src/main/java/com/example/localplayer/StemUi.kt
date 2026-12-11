@@ -45,10 +45,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 // =====================================================================
-// Создание стемов: выбор, прогресс, итог
+// Stem creation: selection, progress, result
 // =====================================================================
 
-/** Окно из меню трека «⋮»: что выделить, и при нехватке моделей — их загрузка прямо здесь. */
+/** Dialog from the track's "⋮" menu: what to extract, and if models are missing, downloading them right here. */
 @Composable
 fun StemStartDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -74,7 +74,7 @@ fun StemStartDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
-                    // Быстрый выбор: всё, кроме вокала
+                    // Quick pick: everything except vocals
                     TextButton(onClick = { selected = Stem.INSTRUMENTAL }, enabled = !busy && !locked) {
                         Text(stringResource(R.string.stem_instrumental))
                     }
@@ -135,7 +135,7 @@ fun StemStartDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> Unit) {
                 onClick = {
                     Stems.saveSelection(ctx, selected)
                     if (missing.isNotEmpty()) {
-                        // Загрузка идёт прямо в этом окне; после неё кнопка станет «Начать»
+                        // Download runs right in this dialog; afterwards the button becomes "Start"
                         Stems.showProgress = false
                         Stems.downloadModels(ctx, missing)
                     } else {
@@ -155,7 +155,7 @@ fun StemStartDialog(vm: PlayerViewModel, track: Track, onDismiss: () -> Unit) {
     )
 }
 
-/** Окно с полосой прогресса. «Скрыть» закрывает окно, работа продолжается (остаётся полоса внизу и уведомление). */
+/** Dialog with a progress bar. "Hide" closes the dialog while work continues (the bar at the bottom and the notification remain). */
 @Composable
 fun StemProgressDialog() {
     if (!Stems.busy || !Stems.showProgress) return
@@ -170,7 +170,7 @@ fun StemProgressDialog() {
     )
 }
 
-/** Содержимое окна прогресса: название трека, полоса, процент, этап, оценка времени. */
+/** Progress dialog content: track title, bar, percent, stage, time estimate. */
 @Composable
 private fun StemProgressBody() {
     val ctx = LocalContext.current
@@ -199,7 +199,7 @@ private fun StemProgressBody() {
     }
 }
 
-/** Тонкая полоса над нижней панелью, пока работа идёт, а окно прогресса скрыто. Нажатие открывает окно. */
+/** Thin bar above the bottom panel while work is running and the progress dialog is hidden. Tapping opens the dialog. */
 @Composable
 fun StemBanner() {
     if (!Stems.busy || Stems.showProgress) return
@@ -225,7 +225,7 @@ fun StemBanner() {
     }
 }
 
-/** Итог: готово, отменено, ошибка или нет права записи в папку с музыкой (тогда предлагаем выбрать её заново). */
+/** Result: done, cancelled, error, or no write permission for the music folder (then we offer to choose it again). */
 @Composable
 fun StemNoticeDialog(pickMusicFolder: () -> Unit) {
     val ctx = LocalContext.current
@@ -254,10 +254,10 @@ fun StemNoticeDialog(pickMusicFolder: () -> Unit) {
 }
 
 // =====================================================================
-// Настройки: модели
+// Settings: models
 // =====================================================================
 
-/** Раздел настроек «Стемы (ИИ)»: состояние трёх моделей, загрузка, импорт из файлов, удаление. */
+/** "Stems (AI)" settings section: state of the three models, download, import from files, deletion. */
 @Composable
 fun StemSettingsSection() {
     val ctx = LocalContext.current
@@ -369,7 +369,7 @@ fun StemSettingsSection() {
     }
 }
 
-/** «4:32» из числа секунд. */
+/** "4:32" from a number of seconds. */
 private fun formatEta(sec: Long): String {
     val s = sec.coerceAtLeast(0)
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)

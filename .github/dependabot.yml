@@ -1,7 +1,7 @@
 version: 2
 
 updates:
-  # Gradle-зависимости (Compose, Media3, AndroidX, плагины)
+  # Gradle dependencies (Compose, Media3, AndroidX, plugins)
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
@@ -34,15 +34,15 @@ updates:
           - "com.android.*"
           - "*gradle*plugin*"
     ignore:
-      # Мажорные обновления Kotlin/AGP лучше делать вручную
+      # Major Kotlin/AGP updates are better done manually
       - dependency-name: "org.jetbrains.kotlin*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "com.android.*"
         update-types: ["version-update:semver-major"]
-      # ONNX Runtime оставляем на 1.22.0: версия 1.31.1 раздула APK с 33 до 62 МБ, а нужного нам нет
+      # Keep ONNX Runtime at 1.22.0: version 1.31.1 bloated the APK from 33 to 62 MB and brings nothing we need
       - dependency-name: "com.microsoft.onnxruntime:onnxruntime-android"
 
-  # Версии GitHub Actions в workflow-файлах
+  # GitHub Actions versions in workflow files
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

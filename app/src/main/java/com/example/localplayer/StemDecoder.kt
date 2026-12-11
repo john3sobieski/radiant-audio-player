@@ -13,15 +13,15 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Причина, по которой трек нельзя разобрать: показывается пользователю с переводом. */
+/** Why a track cannot be processed: shown to the user translated. */
 class StemException(val reason: Reason, detail: String? = null) : IOException(detail ?: reason.name) {
     enum class Reason { NO_AUDIO, EMPTY, NO_SPACE, NO_DECODER }
 }
 
 /**
- * Декодирует любой трек, который понимает Android (MediaCodec), в 44,1 кГц, стерео, float32 и пишет во временный файл.
- * Моно дублируется в оба канала, у многоканальных берутся два первых. Весь трек в памяти не держится.
- * Возвращает число кадров (отсчётов на канал).
+ * Decodes any track Android understands (MediaCodec) to 44.1 kHz, stereo, float32 and writes it to a temp file.
+ * Mono is duplicated into both channels, for multichannel the first two are used. The whole track is not held in memory.
+ * Returns the number of frames (samples per channel).
  */
 internal object StemDecoder {
 
@@ -58,7 +58,7 @@ internal object StemDecoder {
                 if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 encoding = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) f.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                 if (newRate != rate) {
-                    resampler?.finish(sink) // хвост прежней частоты дискретизации
+                    resampler?.finish(sink) // tail of the previous sample rate
                     rate = newRate
                     resampler = if (rate == StemSpec.SAMPLE_RATE) null else StemResampler(rate)
                 }
@@ -129,7 +129,7 @@ internal object StemDecoder {
         return FloatPcmFile(out).use { it.frames }
     }
 
-    /** Из PCM-буфера (16 бит или float) в два массива float: каналы сверх второго отбрасываются, моно дублируется. */
+    /** From a PCM buffer (16-bit or float) into two float arrays: channels beyond the second are dropped, mono is duplicated. */
     private fun readFrames(buf: ByteBuffer, encoding: Int, ch: Int, frames: Int, l: FloatArray, r: FloatArray) {
         if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
             val fb = buf.asFloatBuffer()

@@ -8,8 +8,8 @@ import java.text.Collator
 import java.util.Locale
 
 /**
- * Язык интерфейса. [SYSTEM] (tag = null) означает «следовать языку телефона»: если язык телефона приложением
- * не поддерживается, показывается английский (ресурсы по умолчанию).
+ * UI language. [SYSTEM] (tag = null) means "follow the phone's language": if the phone's language is not
+ * supported by the app, English is shown (the default resources).
  */
 enum class AppLanguage(val tag: String?) {
     SYSTEM(null),
@@ -26,14 +26,14 @@ enum class AppLanguage(val tag: String?) {
 
     val locale: Locale? get() = tag?.let { Locale.forLanguageTag(it) }
 
-    /** Название языка на языке интерфейса [ui] («Немецкий» в русском интерфейсе, «German» в английском). */
+    /** Language name in the UI language [ui] ("German" in the English UI, "Allemand" in the French one). */
     fun displayName(ui: Locale): String = locale?.getDisplayLanguage(ui).orEmpty().capitalized(ui)
 
     /** Название языка на нём самом («Deutsch», «Русский», «日本語»): по нему язык находят, даже если интерфейс непонятен. */
     fun nativeName(): String = locale?.let { it.getDisplayLanguage(it).capitalized(it) }.orEmpty()
 
     companion object {
-        /** Все языки, кроме [SYSTEM], по алфавиту (по названиям на языке интерфейса [ui]). */
+        /** All languages except [SYSTEM], alphabetically (by name in the UI language [ui]). */
         fun sortedFor(ui: Locale): List<AppLanguage> {
             val collator = Collator.getInstance(ui)
             return entries.filter { it != SYSTEM }.sortedWith { a, b -> collator.compare(a.displayName(ui), b.displayName(ui)) }
@@ -46,10 +46,10 @@ enum class AppLanguage(val tag: String?) {
 private fun String.capitalized(l: Locale): String = replaceFirstChar { it.titlecase(l) }
 
 /**
- * Хранение и применение выбранного языка.
+ * Storing and applying the chosen language.
  *
- * Язык применяется в [MainActivity.attachBaseContext]: активность получает ресурсы с нужной локалью, поэтому
- * `stringResource` и `plurals` сами выбирают перевод. Смена языка = запись выбора + `recreate()` активности.
+ * The language is applied in [MainActivity.attachBaseContext]: the activity gets resources with the right locale, so
+ * `stringResource` and `plurals` pick the translation themselves. Changing language = saving the choice + `recreate()` on the activity.
  */
 object AppLocale {
 
@@ -66,9 +66,9 @@ object AppLocale {
     }
 
     /**
-     * Контекст с выбранным языком. Для [AppLanguage.SYSTEM] возвращает [base] как есть, но возвращает
-     * `Locale.getDefault()` к системному значению (иначе после выбора языка вручную форматирование чисел
-     * оставалось бы в прежней локали).
+     * Context with the chosen language. For [AppLanguage.SYSTEM] returns [base] as is, but resets
+     * `Locale.getDefault()` to the system value (otherwise after manually choosing a language number formatting
+     * would stay in the old locale).
      */
     fun wrap(base: Context): Context {
         val locale = saved(base).locale
@@ -80,7 +80,7 @@ object AppLocale {
         return localized(base)
     }
 
-    /** Контекст с выбранным языком без побочных эффектов (не трогает `Locale.getDefault()`). */
+    /** Context with the chosen language, without side effects (does not touch `Locale.getDefault()`). */
     fun localized(base: Context): Context {
         val locale = saved(base).locale ?: return base
         val cfg = Configuration(base.resources.configuration)
@@ -88,11 +88,11 @@ object AppLocale {
         return base.createConfigurationContext(cfg)
     }
 
-    /** Строка на выбранном языке для кода вне интерфейса (сервис, уведомления). */
+    /** String in the chosen language for code outside the UI (service, notifications). */
     fun string(ctx: Context, id: Int): String = localized(ctx).getString(id)
 }
 
-/** Находит активность за обёртками контекста Compose. */
+/** Finds the activity behind Compose context wrappers. */
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()

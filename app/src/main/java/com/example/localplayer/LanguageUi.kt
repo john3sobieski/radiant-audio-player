@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 /**
- * Язык, на котором сейчас показан интерфейс (по `ui_lang_tag` из строк). Если язык телефона приложением не поддерживается,
- * это английский: в таком случае по нему же сортируется и список языков.
+ * The language the UI is currently shown in (by `ui_lang_tag` from the strings). If the phone's language is not supported by the app,
+ * it is English: in that case the language list is sorted by it too.
  */
 @Composable
 internal fun uiLocale(): Locale {
@@ -35,14 +35,14 @@ internal fun uiLocale(): Locale {
     return remember(tag) { Locale.forLanguageTag(tag) }
 }
 
-/** Подпись выбранного языка для строки в настройках: «Системный» или название языка на языке интерфейса. */
+/** Caption of the chosen language for the settings row: "System" or the language name in the UI language. */
 @Composable
 internal fun languageSummary(lang: AppLanguage): String =
     if (lang == AppLanguage.SYSTEM) stringResource(R.string.language_system) else lang.displayName(uiLocale())
 
 /**
- * Окно выбора языка приложения (оформлено так же, как окна быстрых настроек звука в плеере).
- * Сверху закреплён пункт «Системный», под ним (отдельно, с прокруткой) языки по алфавиту.
+ * App language picker dialog (styled like the quick sound settings dialogs in the player).
+ * "System" is pinned on top, below it (separately, scrollable) the languages alphabetically.
  */
 @Composable
 internal fun LanguageDialog(current: AppLanguage, onSelect: (AppLanguage) -> Unit, onDismiss: () -> Unit) {
@@ -66,7 +66,7 @@ internal fun LanguageDialog(current: AppLanguage, onSelect: (AppLanguage) -> Uni
                         val native = lang.nativeName()
                         LanguageRow(
                             title = name,
-                            // Название на самом языке: по нему язык находят, даже если интерфейс непонятен
+                            // Name in the language itself: lets people find it even if the UI is unreadable to them
                             subtitle = native.takeUnless { it.equals(name, ignoreCase = true) },
                             selected = current == lang,
                             onClick = { onSelect(lang) },

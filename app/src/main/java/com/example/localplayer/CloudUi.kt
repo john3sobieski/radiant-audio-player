@@ -53,8 +53,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Блок «Загрузка из облака» в настройках, внутри раздела «Папка с музыкой».
- * Показывается, только если при сборке задан ключ приложения Dropbox.
+ * "Download from the cloud" block in settings, inside the "Music folder" section.
+ * Shown only if a Dropbox app key was set at build time.
  */
 @Composable
 fun CloudSection(vm: PlayerViewModel, pickMusicFolder: () -> Unit) {
@@ -134,7 +134,7 @@ private fun ProviderCard(vm: PlayerViewModel, id: CloudId) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Текущая папка в облаке: подпись под кнопкой выбора
+                // Current cloud folder: caption under the choose button
                 Text(
                     stringResource(R.string.cloud_folder_label, folderText),
                     style = MaterialTheme.typography.bodySmall,
@@ -263,7 +263,7 @@ private fun CloudDialogs(pickMusicFolder: () -> Unit) {
     }
 }
 
-/** Выбор папки в облаке: заходим вглубь по подпапкам и выбираем текущую. Корень (пустой id) означает всё доступное приложению. */
+/** Cloud folder picker: drill down through subfolders and choose the current one. The root (empty id) means everything available to the app. */
 @Composable
 private fun CloudFolderDialog(id: CloudId, onDismiss: () -> Unit, onPick: (folderId: String, name: String) -> Unit) {
     val ctx = LocalContext.current

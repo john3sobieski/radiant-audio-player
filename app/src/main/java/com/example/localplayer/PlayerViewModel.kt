@@ -33,10 +33,10 @@ import kotlin.math.roundToInt
 sealed interface Screen {
     data object Settings : Screen
     data object Equalizer : Screen
-    /** Экран эквалайзера, открытый из плеера: без переключения режимов. */
+    /** Equalizer screen opened from the player: no mode switching. */
     data object PlayerEqualizer : Screen
     data object Player : Screen
-    /** Окно текста песни: открывается из плеера, а сам плеер при этом сжимается до мини-плеера внизу. */
+    /** Lyrics window: opened from the player, and the player itself collapses to a mini player at the bottom. */
     data object Lyrics : Screen
     data class AlbumScreen(val key: String) : Screen
     data class PlaylistScreen(val id: String) : Screen
@@ -46,7 +46,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val library = Library(app)
 
-    // ---------- Данные ----------
+    // ---------- Data ----------
     var folder by mutableStateOf<Uri?>(null)
         private set
     var tracks by mutableStateOf<List<Track>>(emptyList())
@@ -55,16 +55,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var scanning by mutableStateOf(false)
         private set
-    /** Четыре очереди (всегда ровно [QUEUE_COUNT]). */
+    /** Four queues (always exactly [QUEUE_COUNT]). */
     var queues by mutableStateOf(library.loadQueues())
         private set
-    /** Какая очередь открыта в разделе «Очереди» (0..3). */
+    /** Which queue is open in the "Queues" section (0..3). */
     var selectedQueue by mutableIntStateOf(library.loadSelectedQueue())
         private set
 
     val trackByUri by derivedStateOf { tracks.associateBy { it.uri } }
 
-    /** Альбомы строятся по тегам файлов (album + album artist). */
+    /** Albums are built from file tags (album + album artist). */
     val albums by derivedStateOf {
         tracks.groupBy { it.album to it.albumArtist }
             .map { (k, list) ->
@@ -78,7 +78,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             .sortedBy { it.name.lowercase() }
     }
 
-    // ---------- Сортировка и ручной порядок ----------
+    // ---------- Sorting and manual order ----------
 
     var trackSort by mutableStateOf(library.loadSort("tracks", SortState(SortKey.NAME), TRACK_SORT_KEYS))
         private set
@@ -91,7 +91,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var albumOrder by mutableStateOf(library.loadOrder("albums"))
     private var playlistOrder by mutableStateOf(library.loadOrder("playlists"))
 
-    /** Универсальная сортировка: ручной порядок или компаратор, затем (при необходимости) разворот. */
+    /** Universal sorting: manual order or a comparator, then (if needed) reversed. */
     private fun <T> applySort(
         base: List<T>,
         sort: SortState,
@@ -102,7 +102,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val asc = if (sort.key == SortKey.MANUAL) {
             val pos = HashMap<String, Int>(manual.size * 2)
             manual.forEachIndexed { i, k -> pos[k] = i }
-            // Новые элементы, которых нет в сохранённом порядке, остаются в конце в исходном порядке
+            // New items that are not in the saved order stay at the end in their original order
             base.sortedBy { pos[id(it)] ?: Int.MAX_VALUE }
         } else {
             base.sortedWith(comparator(sort.key))
@@ -127,7 +127,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val sortedAlbums by derivedStateOf {
-        // «Без альбома» всегда в самом низу, при любой сортировке и направлении
+        // "No album" is always at the very bottom, for any sort and direction
         val (noAlbum, regular) = applySort(albums, albumSort, albumOrder, { it.key }) { key ->
             when (key) {
                 SortKey.ARTIST -> compareBy<Album>({ it.artist.lowercase() }, { it.name.lowercase() })
@@ -140,7 +140,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val sortedPlaylists by derivedStateOf {
-        // «Понравившиеся треки» всегда в самом верху, при любой сортировке и направлении
+        // "Liked tracks" is always at the very top, for any sort and direction
         val (fav, regular) = applySort(playlists, playlistSort, playlistOrder, { it.id }) { key ->
             when (key) {
                 SortKey.CREATED -> compareBy<Playlist>({ it.createdAt }, { it.name.lowercase() })
@@ -152,7 +152,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         fav + regular
     }
 
-    /** URI треков, которые есть хотя бы в одном плейлисте (для закрашенного сердечка в плеере). */
+    /** URIs of tracks that are in at least one playlist (for the filled heart in the player). */
     val savedUris by derivedStateOf {
         HashSet<String>().also { set -> playlists.forEach { set.addAll(it.trackUris) } }
     }
@@ -162,8 +162,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun changePlaylistSort(s: SortState) { playlistSort = s; library.saveSort("playlists", s) }
 
     /**
-     * Пользователь перетащил элемент: показанный порядок становится ручным, а сортировка переключается на «Вручную».
-     * При убывающем направлении ручной порядок хранится развёрнутым, чтобы список не «перевернулся».
+     * The user dragged an item: the shown order becomes manual, and the sort switches to "Manual".
+     * With descending direction the manual order is stored reversed so the list does not "flip".
      */
     fun commitTrackOrder(shown: List<String>) {
         val manual = if (trackSort.descending) shown.asReversed() else shown
@@ -186,7 +186,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         changePlaylistSort(playlistSort.copy(key = SortKey.MANUAL))
     }
 
-    // ---------- Тема ----------
+    // ---------- Theme ----------
 
     var themeMode by mutableStateOf(library.loadTheme())
         private set
@@ -196,17 +196,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         library.saveTheme(mode)
     }
 
-    // ---------- Энергоэффективность ----------
+    // ---------- Power efficiency ----------
 
     val powerMode: PowerMode get() = PowerSave.mode
 
     fun changePowerMode(mode: PowerMode) {
         PowerSave.set(getApplication<Application>(), mode)
         applyCoverCachePolicy()
-        applySpeed() // в интенсивном режиме скорость всегда 1x
+        applySpeed() // in intensive mode the speed is always 1x
     }
 
-    // ---------- Настройки звука ----------
+    // ---------- Sound settings ----------
     var monoEnabled by mutableStateOf(false)
         private set
     var normalizeEnabled by mutableStateOf(false)
@@ -224,8 +224,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         AudioFx.persistSettings()
     }
 
-    // ---------- Басы, требл, subsonic-фильтр и эквалайзер ----------
-    // Все четыре настройки независимы друг от друга и работают одновременно.
+    // ---------- Bass, treble, subsonic filter and equalizer ----------
+    // All four settings are independent of each other and work simultaneously.
 
     var eqMode by mutableStateOf(EqMode.OFF)
         private set
@@ -245,28 +245,28 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var speedEnabled by mutableStateOf(false)
         private set
-    /** Положение ползунка скорости (−2...+2), см. [AudioFx.SPEED_MIN]. */
+    /** Speed slider position (−2...+2), see [AudioFx.SPEED_MIN]. */
     var speedValue by mutableFloatStateOf(0f)
         private set
 
-    /** Счётчик, который увеличивается при любом изменении кривых треков или смене текущего трека. */
+    /** A counter that increases on any change of track curves or when the current track changes. */
     private var trackRev by mutableIntStateOf(0)
 
-    /** В настройках ползунки активны только в режиме «для всех треков». В режиме «для каждого трека» они заблокированы. */
+    /** In settings the sliders are active only in "all tracks" mode. In "per track" mode they are locked. */
     val canEditInSettings: Boolean
         get() = eqMode == EqMode.GLOBAL
 
-    /** Кривая, которую показывает эквалайзер в плеере: общая или кривая текущего трека, в зависимости от режима. */
+    /** The curve the equalizer in the player shows: the global one or the current track's, depending on the mode. */
     val playerGains: List<Float>
         get() = when (eqMode) {
             EqMode.PER_TRACK -> trackRev.let { AudioFx.trackGainsFor(currentId).toList() }
-            // Трек исключён из общей настройки: показываем и меняем его собственную кривую
+            // The track is excluded from the global setting: show and change its own curve
             EqMode.GLOBAL ->
                 if (currentExcludesGlobal) AudioFx.trackGainsFor(currentId).toList() else globalGains
             else -> globalGains
         }
 
-    /** Для играющего трека включено «не применять общий эквалайзер». */
+    /** "Do not apply the global equalizer" is on for the playing track. */
     val currentExcludesGlobal: Boolean
         get() = trackRev.let { AudioFx.isGlobalExcluded(currentId) }
 
@@ -277,7 +277,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         trackRev++
     }
 
-    /** В плеере ползунки активны в обоих режимах (для режима «для каждого трека» нужен играющий трек). */
+    /** In the player the sliders are active in both modes ("per track" mode needs a playing track). */
     val canEditInPlayer: Boolean
         get() = when (eqMode) {
             EqMode.OFF -> false
@@ -302,7 +302,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         AudioFx.persistSettings()
     }
 
-    /** Меняется «вживую» во время перетаскивания ползунка; сохраняется в [commitSound]. */
+    /** Changes "live" while the slider is dragged; saved in [commitSound]. */
     fun changeBassDb(value: Float) {
         bassDb = value
         AudioFx.bassLevel = value
@@ -346,7 +346,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         AudioFx.persistSettings()
     }
 
-    /** Скорость от −3x (в 3 раза медленнее) до 3x (в 3 раза быстрее) с шагом 0,1. Меняется «вживую» при перетаскивании ползунка; сохраняется в [commitSound]. */
+    /** Speed from −3x (3 times slower) to 3x (3 times faster) in steps of 0.1. Changes "live" while the slider is dragged; saved in [commitSound]. */
     fun changeSpeedValue(value: Float) {
         val v = ((value * 10f).roundToInt() / 10f).coerceIn(AudioFx.SPEED_MIN, AudioFx.SPEED_MAX)
         speedValue = v
@@ -360,7 +360,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             EqMode.GLOBAL -> {
                 val id = currentId
                 if (fromPlayer && id != null && AudioFx.isGlobalExcluded(id)) {
-                    // Для этого трека общая настройка отключена: ползунки меняют его собственную кривую
+                    // The global setting is off for this track: the sliders change its own curve
                     AudioFx.setTrackBand(id, band, v)
                     trackRev++
                 } else {
@@ -369,7 +369,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             EqMode.PER_TRACK -> {
-                if (!fromPlayer) return // кривые отдельных треков меняются только из плеера
+                if (!fromPlayer) return // per-track curves change only from the player
                 val id = currentId ?: return
                 AudioFx.setTrackBand(id, band, v)
                 trackRev++
@@ -378,7 +378,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Применяет пресет по тем же правилам, что и ручное движение ползунков (см. [setEqBand]). */
+    /** Applies a preset by the same rules as manual slider movement (see [setEqBand]). */
     fun applyEqPreset(preset: EqPreset, fromPlayer: Boolean) {
         val g = FloatArray(AudioFx.BANDS) { preset.gains[it].coerceIn(-AudioFx.EQ_RANGE_DB, AudioFx.EQ_RANGE_DB) }
         when (eqMode) {
@@ -393,7 +393,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             EqMode.PER_TRACK -> {
-                if (!fromPlayer) return // кривые отдельных треков меняются только из плеера
+                if (!fromPlayer) return // per-track curves change only from the player
                 val id = currentId ?: return
                 AudioFx.setTrackGains(id, g)
                 trackRev++
@@ -427,30 +427,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         commitSound()
     }
 
-    /** Записывает настройки на диск (вызывается, когда пользователь отпустил ползунок). */
+    /** Writes the settings to disk (called when the user releases the slider). */
     fun commitSound() {
         AudioFx.persistSettings()
         AudioFx.persistTracks()
     }
 
-    /** Эквалайзер из плеера открывается поверх плеера; кнопка «Назад» возвращает в плеер. */
+    /** The equalizer opened from the player is shown over the player; the "Back" button returns to the player. */
     fun openPlayerEqualizer() {
         if (screen != Screen.PlayerEqualizer) push(Screen.PlayerEqualizer)
     }
 
-    /** Текст песни открывается поверх плеера; «Назад» (или нажатие на мини-плеер) возвращает в плеер. */
+    /** Lyrics open over the player; "Back" (or tapping the mini player) returns to the player. */
     fun openLyrics() {
         if (screen != Screen.Lyrics) push(Screen.Lyrics)
     }
 
-    // ---------- Навигация ----------
+    // ---------- Navigation ----------
     var tab by mutableIntStateOf(0)
-    // ---------- Поиск (на вкладках библиотеки) ----------
+    // ---------- Search (on library tabs) ----------
     var searchOpen by mutableStateOf(false)
         private set
     var searchQuery by mutableStateOf("")
 
-    /** Текущий запрос; пустой, если поиск закрыт. */
+    /** Current query; empty if search is closed. */
     val activeQuery: String get() = if (searchOpen) searchQuery.trim() else ""
 
     fun openSearch() { searchOpen = true }
@@ -459,8 +459,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val stack = mutableStateListOf<Screen>()
     val screen: Screen? get() = stack.lastOrNull()
     /**
-     * Повторное нажатие на ту же кнопку, пока идёт анимация перехода, не должно открывать экран ещё раз:
-     * если нужный экран уже наверху стека, ничего не делаем.
+     * Pressing the same button again while the transition animation runs must not open the screen twice:
+     * if the needed screen is already on top of the stack, we do nothing.
      */
     fun push(s: Screen) {
         if (stack.lastOrNull() == s) return
@@ -468,9 +468,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun pop() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
 
-    /** Переход на вкладку библиотеки из любого экрана (нижняя навигация доступна везде). */
+    /** Switch to a library tab from any screen (the bottom navigation is available everywhere). */
     fun openTab(index: Int) {
-        if (tab != index) searchQuery = "" // у каждой вкладки свой поиск
+        if (tab != index) searchQuery = "" // each tab has its own search
         tab = index
         stack.clear()
     }
@@ -479,17 +479,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (screen != Screen.Player) push(Screen.Player)
     }
 
-    // ---------- Диалоги ----------
+    // ---------- Dialogs ----------
     var trackForPlaylist by mutableStateOf<Track?>(null)
-    /** Трек, для которого открыто окно выбора очереди. */
+    /** The track for which the queue picker window is open. */
     var trackForQueue by mutableStateOf<Track?>(null)
-    /** Трек, для которого открыто окно «Создать стемы». */
+    /** The track for which the "Create stems" window is open. */
     var stemsTrack by mutableStateOf<Track?>(null)
     var newPlaylistDialog by mutableStateOf(false)
     var newPlaylistFirstTrack by mutableStateOf<Track?>(null)
     var renameTarget by mutableStateOf<Playlist?>(null)
 
-    // ---------- Плеер ----------
+    // ---------- Player ----------
     var controller: MediaController? = null
         private set
     var currentId by mutableStateOf<String?>(null)
@@ -498,8 +498,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /**
-     * Что показывать на кнопке Play/Pause. Меняется сразу по нажатию, не дожидаясь, пока плавное затухание
-     * реально остановит звук (само затухание остаётся); с реальным состоянием плеера синхронизируется по событиям.
+     * What to show on the Play/Pause button. Changes immediately on press, without waiting for the smooth fade-out to
+     * actually stop the sound (the fade-out itself stays); it is synced with the real player state by events.
      */
     var uiPlaying by mutableStateOf(false)
         private set
@@ -508,9 +508,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var uiTargetJob: Job? = null
 
     /**
-     * Кнопка меняется мгновенно по нажатию. MediaController сначала сам «оптимистично» ставит паузу, а затем сессия
-     * присылает настоящее состояние (звук ещё затухает, isPlaying = true), поэтому события плеера в течение короткого
-     * окна после нажатия игнорируются, и только потом кнопка снова следует за плеером.
+     * The button changes instantly on press. MediaController first "optimistically" pauses by itself, and then the session
+     * sends the real state (the sound is still fading, isPlaying = true), so player events during a short
+     * window after the press are ignored, and only then does the button follow the player again.
      */
     private fun markUiPlaying(value: Boolean) {
         uiPlaying = value
@@ -538,7 +538,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             uiPlaying = isPlaying
-            // Раньше ошибки воспроизведения молча игнорировались: показываем причину (код и цепочку сообщений)
+            // Playback errors used to be silently ignored: we show the reason (code and message chain)
             val msg = generateSequence<Throwable>(error) { it.cause }
                 .mapNotNull { it.message }.distinct().joinToString(" <- ")
             android.util.Log.e("Radiant", "Playback error ${error.errorCodeName}: $msg", error)
@@ -585,13 +585,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val cr = app.contentResolver
         if (saved != null && cr.persistedUriPermissions.any { it.uri == saved && it.isReadPermission }) {
             folder = saved
-            // Сразу показываем результат прошлого сканирования; актуальный скан запускает MainActivity.onStart()
+            // Show the result of the previous scan right away; the current scan is started by MainActivity.onStart()
             viewModelScope.launch {
                 val cached = withContext(Dispatchers.IO) { library.cachedTracks() }
                 if (tracks.isEmpty()) tracks = cached
             }
         } else if (saved != null) {
-            library.saveFolder(null) // доступ потерян — просим выбрать заново
+            library.saveFolder(null) // access lost: ask to choose again
         }
     }
 
@@ -617,9 +617,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }, ContextCompat.getMainExecutor(app))
     }
 
-    // ---------- Кэш и сброс настроек ----------
+    // ---------- Cache and settings reset ----------
 
-    /** Размер дискового кэша обложек (обновляется при открытии настроек и после очистки). */
+    /** Size of the disk cover cache (updated when settings are opened and after clearing). */
     var cacheBytes by mutableLongStateOf(0L)
         private set
 
@@ -636,7 +636,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Заводские настройки: звук, эквалайзеры, сортировки. Плейлисты и выбранная папка остаются. */
+    /** Factory settings: sound, equalizers, sorting. Playlists and the chosen folder are kept. */
     fun factoryReset(clearCache: Boolean) {
         changePowerMode(PowerMode.OFF)
         AudioFx.resetAll()
@@ -666,19 +666,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (clearCache) clearAppCache()
     }
 
-    // ---------- Папка и сканирование ----------
+    // ---------- Folder and scanning ----------
 
     init {
-        // После загрузки из облака в папку появились новые файлы: пересканируем её
+        // After a cloud download new files appeared in the folder: rescan it
         CloudSync.onDownloaded = { viewModelScope.launch { rescan() } }
-        // Стемы записаны в папку с музыкой: пересканируем, чтобы они появились в библиотеке
+        // Stems were written to the music folder: rescan so they appear in the library
         Stems.onCreated = { viewModelScope.launch { rescan() } }
         Stems.refreshModels(app)
     }
 
     fun selectFolder(uri: Uri) {
         val cr = getApplication<Application>().contentResolver
-        // Запись нужна только для загрузки из облака (создание папки и файлов), плеер сам файлы не меняет
+        // Write access is needed only for cloud download (creating the folder and files), the player itself does not modify files
         val rw = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { cr.takePersistableUriPermission(uri, rw) }
         folder?.takeIf { it != uri }?.let { old ->
@@ -694,8 +694,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Вызывается при каждом входе в приложение: подхватывает добавленные и удалённые файлы.
-     * В интенсивном режиме автоматического сканирования нет: список обновляется только кнопкой.
+     * Called on every entry into the app: picks up added and deleted files.
+     * In intensive mode there is no automatic scanning: the list is refreshed only with the button.
      */
     fun refresh() {
         if (folder != null && !PowerSave.intensive) rescan()
@@ -711,23 +711,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 if (force) withContext(Dispatchers.IO) { CoverStore.clear(getApplication<Application>()) }
                 tracks = library.scan(f)
-                Lyrics.clearCache() // .lrc/.txt могли измениться: тексты перечитаются при следующем открытии
-                // Чистим дисковый кэш обложек от треков, которых больше нет в библиотеке
+                Lyrics.clearCache() // .lrc/.txt may have changed: lyrics will be re-read on next open
+                // Clean the disk cover cache of tracks that are no longer in the library
                 val uris = tracks.map { it.uri }
                 if (uris.isNotEmpty()) withContext(Dispatchers.IO) { CoverStore.prune(getApplication<Application>(), uris) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // оставляем прежний список
+                // keep the previous list
             } finally {
                 if (id == scanId) scanning = false
             }
         }
     }
 
-    // ---------- Воспроизведение ----------
+    // ---------- Playback ----------
 
-    /** В уведомлении и на экране блокировки «нет исполнителя/альбома» показываются на выбранном языке приложения. */
+    /** In the notification and on the lock screen "no artist/album" are shown in the app's chosen language. */
     private fun Track.toItem(): MediaItem {
         val app = getApplication<Application>()
         val shownArtist = if (artist == NO_ARTIST) AppLocale.string(app, R.string.unknown_artist) else artist
@@ -742,8 +742,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Откуда сейчас играет очередь: ключ экрана альбома/плейлиста (например, `album:…`, `playlist:…`) или null,
-     * если трек запущен из общего списка. По нему кнопка «Играть» на экране списка понимает, что играет именно он.
+     * Where the queue is currently playing from: the key of an album/playlist screen (for example `album:…`, `playlist:…`) or null
+     * if the track was started from the general list. The "Play" button on a list screen uses it to tell that it is this one playing.
      */
     var playingSource by mutableStateOf<String?>(null)
         private set
@@ -765,8 +765,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Кнопка «Играть / Пауза» на экране альбома или плейлиста: если очередь уже загружена из этого списка,
-     * ставит на паузу или продолжает; иначе запускает список с начала.
+     * "Play / Pause" button on an album or playlist screen: if the queue is already loaded from this list,
+     * pauses or resumes; otherwise starts the list from the beginning.
      */
     fun toggleList(list: List<Track>, source: String) {
         val c = controller ?: return
@@ -776,7 +776,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePlay() {
         val c = controller ?: return
-        // Ориентируемся на то, что видит пользователь: во время затухания c.isPlaying ещё true
+        // We go by what the user sees: during fade-out c.isPlaying is still true
         if (uiPlaying) {
             markUiPlaying(false)
             c.pause()
@@ -802,30 +802,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- Плейлисты ----------
+    // ---------- Playlists ----------
 
     private fun commit(list: List<Playlist>) {
         playlists = list
         library.savePlaylists(list)
     }
 
-    /** Гарантирует, что плейлист «Понравившиеся треки» существует. */
+    /** Ensures that the "Liked tracks" playlist exists. */
     private fun withFavorites(list: List<Playlist>): List<Playlist> {
         if (list.any { it.id == FAVORITES_ID }) return list
         val now = System.currentTimeMillis()
         return listOf(Playlist(FAVORITES_ID, FAVORITES_NAME, emptyList(), now, now)) + list
     }
 
-    /** Сердечко в плеере (как «плюс» в Spotify): открывает окно выбора плейлистов для этого трека. */
+    /** The heart in the player (like the "plus" in Spotify): opens the playlist picker window for this track. */
     fun openAddToPlaylist(track: Track) { trackForPlaylist = track }
 
-    /** В окне выбора плейлистов: нажатие добавляет трек в плейлист или, если он там уже есть, убирает. */
+    /** In the playlist picker: a tap adds the track to the playlist or, if it is already there, removes it. */
     fun togglePlaylistMembership(id: String, track: Track) {
         val p = playlists.firstOrNull { it.id == id } ?: return
         if (track.uri in p.trackUris) removeFromPlaylist(id, track) else addToPlaylist(id, track)
     }
 
-    /** Число каналов играющего файла (по данным плеера); 0 — неизвестно. */
+    /** Number of channels of the playing file (per the player); 0 means unknown. */
     fun currentChannelCount(): Int = runCatching {
         controller?.currentTracks?.groups
             ?.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
@@ -863,7 +863,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
-    /** Новый порядок треков внутри плейлиста (после перетаскивания). Недоступные сейчас файлы остаются в конце. */
+    /** New order of tracks inside a playlist (after dragging). Files that are unavailable right now stay at the end. */
     fun reorderPlaylistTracks(id: String, shown: List<String>) {
         commit(playlists.map {
             if (it.id != id) it
@@ -879,7 +879,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playlistTracks(p: Playlist): List<Track> = p.trackUris.mapNotNull { trackByUri[it] }
 
-    // ---------- Очереди ----------
+    // ---------- Queues ----------
 
     private fun commitQueues(list: List<PlayQueue>) {
         queues = list
@@ -898,12 +898,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun queueTracks(q: PlayQueue): List<Track> = q.trackUris.mapNotNull { trackByUri[it] }
 
-    /** URI треков, которые есть хотя бы в одной очереди (подсветка кнопки очередей в плеере). */
+    /** URIs of tracks that are in at least one queue (highlighting of the queue button in the player). */
     val queuedUris by derivedStateOf {
         HashSet<String>().also { set -> queues.forEach { set.addAll(it.trackUris) } }
     }
 
-    /** В окне выбора очереди: нажатие добавляет трек в конец очереди или, если он там уже есть, убирает. */
+    /** In the queue picker: a tap adds the track to the end of the queue or, if it is already there, removes it. */
     fun toggleQueueMembership(id: Int, track: Track) {
         val q = queues.firstOrNull { it.id == id } ?: return
         if (track.uri in q.trackUris) removeFromQueue(id, track) else addToQueue(id, track)
@@ -918,8 +918,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Сдвигает трек на одну позицию вверх ([delta] = −1) или вниз (+1) относительно ближайшего соседа, которого видно в списке
-     * (файлы, пропавшие из библиотеки, не мешают).
+     * Moves a track one position up ([delta] = −1) or down (+1) relative to the nearest neighbor visible in the list
+     * (files missing from the library do not interfere).
      */
     fun moveInQueue(id: Int, track: Track, delta: Int) {
         updateQueue(id) { uris ->
@@ -936,7 +936,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Новый порядок треков очереди после перетаскивания. Недоступные сейчас файлы остаются в конце. */
+    /** New order of queue tracks after dragging. Files that are unavailable right now stay at the end. */
     fun reorderQueueTracks(id: Int, shown: List<String>) {
         updateQueue(id) { uris ->
             val shownSet = shown.toHashSet()

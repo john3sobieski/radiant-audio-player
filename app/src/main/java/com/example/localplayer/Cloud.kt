@@ -38,18 +38,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /*
- * Загрузка музыки из облака (Dropbox).
+ * Downloading music from the cloud (Dropbox).
  *
- * Только в одну сторону: файлы скачиваются в отдельную папку внутри выбранной папки с музыкой.
- * В облако ничего не отправляется, ничего не меняется и не удаляется ни там, ни на устройстве.
+ * One way only: files are downloaded into a separate folder inside the chosen music folder.
+ * Nothing is sent to the cloud, nothing is changed or deleted, either there or on the device.
  *
- * Вход через OAuth 2.0 (код + PKCE) в обычном браузере, без секретов в приложении и без сторонних библиотек.
- * Ключ приложения (app key) не секретен, они подставляются при сборке (см. app/build.gradle.kts).
+ * Sign-in via OAuth 2.0 (code + PKCE) in a regular browser, no secrets in the app and no third-party libraries.
+ * The app key is not secret; it is injected at build time (see app/build.gradle.kts).
  */
 
 private const val FORM = "application/x-www-form-urlencoded"
 
-/** Те же расширения, что ищет Library при сканировании папки. */
+/** The same extensions that Library looks for when scanning the folder. */
 private val AUDIO_EXT = setOf("mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "wav", "wma", "mka", "amr")
 
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -61,14 +61,14 @@ private fun b64url(bytes: ByteArray): String = Base64.encodeToString(bytes, Base
 enum class CloudId(val title: String, val folderName: String) {
     DROPBOX("Dropbox", "Dropbox");
 
-    /** Ключ приложения для этого сервиса задан при сборке. Без него сервис в настройках не показывается. */
+    /** The app key for this service was set at build time. Without it the service is not shown in settings. */
     val configured: Boolean
         get() = BuildConfig.DROPBOX_APP_KEY.isNotEmpty()
 
     val clientId: String
         get() = BuildConfig.DROPBOX_APP_KEY
 
-    /** Схема адреса, на который сервис возвращает пользователя после входа (перехватывается MainActivity). */
+    /** Scheme of the address the service returns the user to after sign-in (intercepted by MainActivity). */
     val redirectScheme: String
         get() = "db-${BuildConfig.DROPBOX_APP_KEY}"
 
@@ -80,17 +80,17 @@ class CloudException(message: String, val code: Int = 0) : IOException(message)
 
 class CloudFolder(val id: String, val name: String)
 
-/** [ref] нужен провайдеру для скачивания, [path] это путь относительно выбранной облачной папки (с именем файла), [size] в байтах или -1. */
+/** [ref] is what the provider needs for downloading, [path] is the path relative to the chosen cloud folder (with the file name), [size] is in bytes or -1. */
 class CloudFile(val ref: String, val path: List<String>, val size: Long)
 
-/** Выбранная облачная папка: [id] пустой для корня. */
+/** The chosen cloud folder: [id] is empty for the root. */
 class CloudPick(val id: String, val name: String)
 
 interface CloudProvider {
-    /** Подпапки папки [parent] (пустая строка: корень). */
+    /** Subfolders of the folder [parent] (empty string: root). */
     fun listFolders(parent: String): List<CloudFolder>
 
-    /** Все файлы внутри [root] (пустая строка: корень), включая вложенные папки. */
+    /** All files inside [root] (empty string: root), including nested folders. */
     fun listFiles(root: String): List<CloudFile>
 
     fun open(file: CloudFile): InputStream
@@ -128,7 +128,7 @@ private object Http {
         return c
     }
 
-    /** Ответ как текст. Любой код кроме 2xx становится [CloudException] с кодом. */
+    /** Response as text. Any code other than 2xx becomes a [CloudException] with the code. */
     fun text(c: HttpURLConnection): String {
         val code = c.responseCode
         val stream = if (code in 200..299) c.inputStream else c.errorStream
@@ -138,7 +138,7 @@ private object Http {
         return s
     }
 
-    /** Тело ответа как поток (для скачивания файлов). */
+    /** Response body as a stream (for downloading files). */
     fun stream(c: HttpURLConnection): InputStream {
         val code = c.responseCode
         if (code in 200..299) return c.inputStream
@@ -162,7 +162,7 @@ private object Http {
 }
 
 // =====================================================================
-// Хранилище токена: AES-GCM, ключ в Android Keystore
+// Token storage: AES-GCM, key in Android Keystore
 // =====================================================================
 
 private object Vault {
@@ -189,7 +189,7 @@ private object Vault {
         return Base64.encodeToString(c.iv + ct, Base64.NO_WRAP)
     }
 
-    /** null, если расшифровать нельзя (например, данные восстановлены из резервной копии на другом устройстве). */
+    /** null if it cannot be decrypted (for example, data restored from a backup on another device). */
     fun open(sealed: String): String? = try {
         val raw = Base64.decode(sealed, Base64.NO_WRAP)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -201,19 +201,19 @@ private object Vault {
 }
 
 // =====================================================================
-// Вход (OAuth 2.0, код + PKCE)
+// Sign-in (OAuth 2.0, code + PKCE)
 // =====================================================================
 
 object CloudAuth {
     private const val PREFS = "cloud"
     private val random = SecureRandom()
-    private val access = HashMap<CloudId, Pair<String, Long>>() // токен и момент истечения (мс)
+    private val access = HashMap<CloudId, Pair<String, Long>>() // token and expiry time (ms)
 
-    /** К каким сервисам выполнен вход (читается в Compose). */
+    /** Which services are signed in (read in Compose). */
     var connected by mutableStateOf(emptySet<CloudId>())
         private set
 
-    /** Выбранные облачные папки (читается в Compose). */
+    /** Chosen cloud folders (read in Compose). */
     val folders = mutableStateMapOf<CloudId, CloudPick>()
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -229,7 +229,7 @@ object CloudAuth {
         return plain
     }
 
-    /** Перечитывает состояние (вход и выбранные папки) из хранилища. */
+    /** Re-reads the state (sign-in and chosen folders) from storage. */
     fun syncState(ctx: Context) {
         val p = prefs(ctx)
         val on = CloudId.entries.filter { readRefresh(ctx, it) != null }.toSet()
@@ -251,7 +251,7 @@ object CloudAuth {
         folders[id] = CloudPick(folderId, name)
     }
 
-    /** Открывает страницу входа в браузере. false, если браузера нет. */
+    /** Opens the sign-in page in the browser. false if there is no browser. */
     fun begin(ctx: Context, id: CloudId): Boolean {
         val verifier = b64url(ByteArray(64).also { random.nextBytes(it) })
         val state = b64url(ByteArray(16).also { random.nextBytes(it) })
@@ -271,7 +271,7 @@ object CloudAuth {
         )
         return try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            // Уход в браузер не должен закрывать приложение блокировкой (как и системное окно выбора папки)
+            // Going to the browser must not lock the app (same as the system folder picker)
             AppLock.skipNextLock()
             true
         } catch (_: Exception) {
@@ -279,12 +279,12 @@ object CloudAuth {
         }
     }
 
-    /** Вызывается из MainActivity для каждого входящего Intent. true, если это возврат из браузера после входа. */
+    /** Called from MainActivity for every incoming Intent. true if it is a return from the browser after sign-in. */
     fun handleRedirect(ctx: Context, intent: Intent?): Boolean {
         val data = intent?.data ?: return false
         val scheme = data.scheme ?: return false
         val id = CloudId.entries.firstOrNull { it.configured && scheme == it.redirectScheme } ?: return false
-        intent.data = null // повторный вызов (поворот экрана) не должен обрабатывать тот же адрес второй раз
+        intent.data = null // a repeated call (screen rotation) must not process the same address a second time
 
         val app = ctx.applicationContext
         val p = prefs(app)
@@ -349,7 +349,7 @@ object CloudAuth {
         ),
     )
 
-    /** Действующий access token; при необходимости обновляется по refresh token. Вызывать не из главного потока. */
+    /** The current access token; refreshed via the refresh token if needed. Do not call from the main thread. */
     fun accessToken(ctx: Context, id: CloudId, force: Boolean = false): String = synchronized(this) {
         val cached = access[id]
         if (!force && cached != null && cached.second - 60_000L > System.currentTimeMillis()) {
@@ -359,7 +359,7 @@ object CloudAuth {
         val json = try {
             refreshWith(id, refresh)
         } catch (e: CloudException) {
-            // Доступ отозван или токен недействителен: считаем, что вход потерян
+            // Access revoked or the token is invalid: we consider the sign-in lost
             if (e.code == 400 || e.code == 401) disconnect(ctx, id)
             throw e
         }
@@ -368,7 +368,7 @@ object CloudAuth {
         token
     }
 
-    /** Выполняет [block] с токеном; при ответе 401 один раз обновляет токен и повторяет. */
+    /** Runs [block] with the token; on a 401 response refreshes the token once and retries. */
     fun <T> withToken(ctx: Context, id: CloudId, block: (String) -> T): T {
         try {
             return block(accessToken(ctx, id))
@@ -378,7 +378,7 @@ object CloudAuth {
         return block(accessToken(ctx, id, force = true))
     }
 
-    /** Забывает вход на устройстве и по возможности отзывает доступ на стороне сервиса. */
+    /** Forgets the sign-in on the device and, where possible, revokes access on the service side. */
     fun disconnect(ctx: Context, id: CloudId) {
         val app = ctx.applicationContext
         val refresh = readRefresh(app, id)
@@ -457,7 +457,7 @@ private class DropboxProvider(private val ctx: Context) : CloudProvider {
     }
 
     override fun open(file: CloudFile): InputStream = CloudAuth.withToken(ctx, CloudId.DROPBOX) { token ->
-        // Как у официального SDK: POST с пустым телом и пустым Content-Type, параметры в заголовке
+        // Same as the official SDK: POST with an empty body and an empty Content-Type, parameters in the header
         Http.stream(
             Http.request(
                 url = "https://content.dropboxapi.com/2/files/download",
@@ -474,10 +474,10 @@ private class DropboxProvider(private val ctx: Context) : CloudProvider {
 }
 
 // =====================================================================
-// Запись на устройство (Storage Access Framework)
+// Writing to the device (Storage Access Framework)
 // =====================================================================
 
-/** Имя файла или папки, допустимое на любой файловой системе. */
+/** A file or folder name that is valid on any file system. */
 internal fun safeName(s: String): String {
     var n = s.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimEnd('.')
     if (n.isEmpty()) n = "_"
@@ -489,8 +489,8 @@ internal fun safeName(s: String): String {
 }
 
 /**
- * Отдельная папка облака ([rootName]) внутри выбранной пользователем папки с музыкой.
- * Структура вложенных папок в облаке повторяется. Ничего не удаляется.
+ * A separate cloud folder ([rootName]) inside the folder the user chose for music.
+ * The nested folder structure of the cloud is replicated. Nothing is deleted.
  */
 internal class LocalMirror(ctx: Context, private val tree: Uri, private val rootName: String) {
 
@@ -521,12 +521,12 @@ internal class LocalMirror(ctx: Context, private val tree: Uri, private val root
                 }
             }
         } catch (_: Exception) {
-            // папки ещё нет или нет доступа: считаем пустой
+            // the folder does not exist yet or there is no access: we treat it as empty
         }
         m
     }
 
-    /** Размер уже скачанного файла или null, если его нет. Папки не создаёт. */
+    /** Size of the already downloaded file or null if it does not exist. Does not create folders. */
     fun existingSize(rel: List<String>): Long? {
         var dir = children(treeRoot)[rootName]?.takeIf { it.dir }?.docId ?: return null
         for (i in 0 until rel.size - 1) {
@@ -547,7 +547,7 @@ internal class LocalMirror(ctx: Context, private val tree: Uri, private val root
         return id
     }
 
-    /** Готовит файл к записи: создаёт недостающие папки и сам файл (или берёт существующий, если [overwrite]). */
+    /** Prepares a file for writing: creates the missing folders and the file itself (or takes the existing one if [overwrite]). */
     fun target(rel: List<String>, overwrite: Boolean): Target {
         var dir = ensureDir(treeRoot, rootName)
         for (i in 0 until rel.size - 1) dir = ensureDir(dir, rel[i])
@@ -569,7 +569,7 @@ internal class LocalMirror(ctx: Context, private val tree: Uri, private val root
     fun openOut(t: Target, truncate: Boolean): OutputStream =
         cr.openOutputStream(t.uri, if (truncate) "wt" else "w") ?: throw IOException("Cannot open ${t.name}")
 
-    /** Убирает недокачанный файл. */
+    /** Removes a partially downloaded file. */
     fun discard(t: Target) {
         runCatching { DocumentsContract.deleteDocument(cr, t.uri) }
         children(t.dirId).remove(t.name)
@@ -577,7 +577,7 @@ internal class LocalMirror(ctx: Context, private val tree: Uri, private val root
 }
 
 // =====================================================================
-// Результаты для пользователя
+// Results for the user
 // =====================================================================
 
 class CloudNotice(
@@ -614,7 +614,7 @@ class CloudNotice(
 }
 
 // =====================================================================
-// Загрузка
+// Download
 // =====================================================================
 
 object CloudSync {
@@ -643,14 +643,14 @@ object CloudSync {
     var current by mutableStateOf("")
         private set
 
-    /** Что показать пользователю (диалог). Сбрасывается интерфейсом. */
+    /** What to show the user (dialog). Reset by the UI. */
     var notice by mutableStateOf<CloudNotice?>(null)
 
-    /** Приложение сейчас на экране: по окончании загрузки отдельное уведомление не нужно. */
+    /** The app is on screen now: a separate notification is not needed when the download finishes. */
     @Volatile
     var appVisible = false
 
-    /** Вызывается после загрузки хотя бы одного файла: плеер пересканирует папку. */
+    /** Called after at least one file has been downloaded: the player rescans the folder. */
     @Volatile
     var onDownloaded: (() -> Unit)? = null
 
@@ -658,8 +658,8 @@ object CloudSync {
         (path.dropLast(1) + path.last().substringBeforeLast('.')).joinToString("/").lowercase()
 
     /**
-     * Шаг 1. Смотрит, что есть в облачной папке и чего ещё нет на устройстве. Ничего не скачивает:
-     * результат ([plan]) пользователь подтверждает в диалоге.
+     * Step 1. Looks at what is in the cloud folder and what is not yet on the device. Downloads nothing:
+     * the user confirms the result ([plan]) in a dialog.
      */
     fun prepare(ctx: Context, tree: Uri, id: CloudId) {
         if (busy) return
@@ -695,14 +695,14 @@ object CloudSync {
                     val name = f.path.last()
                     if (name.startsWith(".")) continue
                     val ext = name.substringAfterLast('.', "").lowercase()
-                    // Аудио, тексты .lrc и .txt с тем же именем, что у трека (как их ищет Library)
+                    // Audio and .lrc/.txt lyrics with the same name as the track (the way Library looks for them)
                     val wanted = ext in AUDIO_EXT || ext == "lrc" || (ext == "txt" && keyOf(f.path) in audioKeys)
                     if (!wanted) continue
                     val rel = f.path.map { safeName(it) }
                     if (!seen.add(rel.joinToString("/").lowercase())) continue
                     candidates++
                     val have = mirror.existingSize(rel)
-                    // Уже есть и не меньше облачного: пропускаем. Меньше: похоже на недокачанный файл, качаем заново.
+                    // Already there and not smaller than the cloud one: skip. Smaller: looks like a partial file, download again.
                     if (have != null && (f.size < 0 || have >= f.size)) {
                         skipped++
                         continue
@@ -719,7 +719,7 @@ object CloudSync {
                     }
                 }
             } catch (e: CancellationException) {
-                // отмена пользователем
+                // cancelled by the user
             } catch (e: Exception) {
                 notice = CloudNotice(CloudNotice.Kind.ERROR, id, e.message ?: e.toString())
             } finally {
@@ -729,7 +729,7 @@ object CloudSync {
         }
     }
 
-    /** Пользователь отказался от скачивания после проверки. */
+    /** The user declined the download after the check. */
     fun discard() {
         if (phase != Phase.CONFIRM) return
         plan = null
@@ -737,7 +737,7 @@ object CloudSync {
         provider = null
     }
 
-    /** Шаг 2. Пользователь подтвердил: скачивание идёт в сервисе переднего плана, чтобы не прерываться в фоне. */
+    /** Step 2. The user confirmed: the download runs in a foreground service so it is not interrupted in the background. */
     fun confirm(ctx: Context) {
         if (phase == Phase.CONFIRM && plan != null) CloudSyncService.start(ctx)
     }
@@ -746,7 +746,7 @@ object CloudSync {
         if (phase == Phase.CONFIRM) discard() else job?.cancel()
     }
 
-    /** Вызывается сервисом. false, если скачивать нечего или оно уже идёт. */
+    /** Called by the service. false if there is nothing to download or it is already running. */
     fun download(ctx: Context, onProgress: () -> Unit, onEnd: () -> Unit): Boolean {
         val p = plan ?: return false
         if (phase != Phase.CONFIRM) return false
@@ -799,7 +799,7 @@ object CloudSync {
         return true
     }
 
-    /** Один файл: до трёх попыток; недокачанный файл удаляется. */
+    /** One file: up to three attempts; a partially downloaded file is deleted. */
     private suspend fun downloadOne(prov: CloudProvider, mirror: LocalMirror, item: PlanItem) {
         var attempt = 0
         while (true) {

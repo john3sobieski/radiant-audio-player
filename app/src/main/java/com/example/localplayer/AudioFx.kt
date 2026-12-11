@@ -25,27 +25,27 @@ import kotlin.math.sinh
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
-/** Режим эквалайзера. */
+/** Equalizer mode. */
 enum class EqMode {
-    /** Эквалайзер выключен. */
+    /** Equalizer is off. */
     OFF,
 
-    /** Одна кривая для всех треков. */
+    /** One curve for all tracks. */
     GLOBAL,
 
-    /** Своя кривая у каждого трека (хранится постоянно). */
+    /** Each track has its own curve (stored permanently). */
     PER_TRACK,
 }
 
 /**
- * Единое хранилище настроек звука и их «действующих» значений для обработчика.
+ * Single store of sound settings and their "effective" values for the audio processor.
  *
- * Правила, которые поддерживаются на уровне интерфейса и ViewModel:
- *  - басы, требл и subsonic-фильтр работают независимо от эквалайзера (в любом его режиме) и друг от друга;
- *  - глобальная кривая и кривые отдельных треков хранятся независимо и не стираются при смене режима.
+ * Rules maintained at the UI and ViewModel level:
+ *  - bass, treble and the subsonic filter work independently of the equalizer (in any of its modes) and of each other;
+ *  - the global curve and per-track curves are stored independently and are not erased when the mode changes.
  *
- * Все изменения делаются из главного потока. Обработчик звука (аудиопоток) читает только
- * [gains], [bassDb] и [version], поэтому массивы никогда не изменяются «на месте», а заменяются целиком.
+ * All changes are made from the main thread. The audio processor (audio thread) reads only
+ * [gains], [bassDb] and [version], so arrays are never modified in place but replaced entirely.
  */
 object AudioFx {
     const val BANDS = 12
@@ -53,28 +53,28 @@ object AudioFx {
     const val BASS_MAX_DB = 15f
     const val TREBLE_MAX_DB = 15f
 
-    /** Интенсивность subsonic-фильтра, в процентах. */
+    /** Subsonic filter intensity, in percent. */
     const val SUB_MAX = 100f
 
     /**
-     * Положение ползунка скорости: −2...+2 с шагом 0,1. Показывается как множитель:
-     * 0 = обычная скорость (1x), +2 = в 3 раза быстрее (3x), −2 = в 3 раза медленнее (−3x).
+     * Speed slider position: −2...+2 in steps of 0.1. Shown as a multiplier:
+     * 0 = normal speed (1x), +2 = 3 times faster (3x), −2 = 3 times slower (−3x).
      */
     const val SPEED_MIN = -2f
     const val SPEED_MAX = 2f
 
-    /** Реальная скорость плеера для положения ползунка: быстрее — 1+t, медленнее — 1/(1+|t|). */
+    /** Actual player speed for a slider position: faster is 1+t, slower is 1/(1+|t|). */
     fun speedFromPos(t: Float): Float = if (t >= 0f) 1f + t else 1f / (1f - t)
 
-    /** Множитель для показа пользователю: 1...3 — ускорение, −1...−3 — замедление в N раз. */
+    /** Multiplier shown to the user: 1...3 is speed-up, −1...−3 is slow-down by a factor of N. */
     fun speedLabelValue(t: Float): Float = if (t >= 0f) 1f + t else t - 1f
 
     val BAND_FREQS = floatArrayOf(32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 3500f, 6000f, 9000f, 12500f, 16000f)
-    /** Подписи полос без единицы измерения; начиная с [BAND_KHZ_FROM] это килогерцы (к ним добавляется `R.string.eq_khz_suffix`). */
+    /** Band labels without a unit; from [BAND_KHZ_FROM] on they are kilohertz (`R.string.eq_khz_suffix` is appended). */
     val BAND_LABELS = listOf("32", "64", "125", "250", "500", "1", "2", "3.5", "6", "9", "12", "16")
     const val BAND_KHZ_FROM = 5
 
-    /** Добротность каждой полосы подбирается по расстоянию до соседей, чтобы полосы перекрывались ровно. */
+    /** The Q of each band is chosen by the distance to its neighbors so that bands overlap evenly. */
     val BAND_Q = DoubleArray(BANDS) { i ->
         val f = BAND_FREQS[i].toDouble()
         val lo = if (i > 0) BAND_FREQS[i - 1].toDouble() else f / 2
@@ -85,31 +85,31 @@ object AudioFx {
 
     private val ZERO = FloatArray(BANDS)
 
-    // ---------- Настройки, которые читает обработчик звука ----------
+    // ---------- Settings read by the audio processor ----------
     @Volatile var mono = false
     @Volatile var normalize = false
 
-    /** Действующая кривая эквалайзера (дБ на полосу). Заменяется целиком. */
+    /** Effective equalizer curve (dB per band). Replaced entirely. */
     @Volatile var gains: FloatArray = ZERO
         private set
 
-    /** Действующее усиление басов в дБ (0, если выключено или недоступно). */
+    /** Effective bass gain in dB (0 if off or unavailable). */
     @Volatile var bassDb = 0f
         private set
 
-    /** Действующее усиление требла в дБ (0, если выключено). */
+    /** Effective treble gain in dB (0 if off). */
     @Volatile var trebleDb = 0f
         private set
 
-    /** Действующая интенсивность subsonic-фильтра, 0...100 (0, если выключен). */
+    /** Effective subsonic filter intensity, 0...100 (0 if off). */
     @Volatile var subIntensity = 0f
         private set
 
-    /** Увеличивается при каждом изменении [gains] / [bassDb] / [trebleDb] / [subIntensity], чтобы обработчик пересчитал фильтры. */
+    /** Incremented on every change of [gains] / [bassDb] / [trebleDb] / [subIntensity], so the processor recomputes the filters. */
     @Volatile var version = 0
         private set
 
-    // ---------- Сохраняемое состояние ----------
+    // ---------- Persistent state ----------
     @Volatile var eqMode = EqMode.OFF
     var bassEnabled = false
     var bassLevel = 6f
@@ -118,9 +118,9 @@ object AudioFx {
     var subEnabled = false
     var subLevel = 50f
     var speedEnabled = false
-    var speedLevel = 0f // положение ползунка, см. SPEED_MIN
+    var speedLevel = 0f // slider position, see SPEED_MIN
 
-    /** Скорость, с которой плеер играет прямо сейчас (1x, если эффект выключен). */
+    /** Speed the player is playing at right now (1x if the effect is off). */
     fun effectiveSpeed(): Float = if (speedEnabled && !PowerSave.intensiveNow) speedFromPos(speedLevel) else 1f
 
     var globalGains: FloatArray = ZERO
@@ -128,7 +128,7 @@ object AudioFx {
 
     private val trackGains = HashMap<String, FloatArray>()
 
-    /** Треки, к которым НЕ применяется общая кривая: в режиме «для всех треков» они играют со своей собственной кривой. */
+    /** Tracks the global curve is NOT applied to: in "all tracks" mode they play with their own curve. */
     private val globalExcluded = HashSet<String>()
 
     @Volatile var currentUri: String? = null
@@ -138,7 +138,7 @@ object AudioFx {
     private var loaded = false
     private val io = Executors.newSingleThreadExecutor()
 
-    // ---------- Загрузка и сохранение ----------
+    // ---------- Loading and saving ----------
 
     @Synchronized
     fun load(ctx: Context) {
@@ -196,10 +196,10 @@ object AudioFx {
             ?.apply()
     }
 
-    /** Кривые отдельных треков пишутся в отдельный файл во внутренней памяти приложения. */
+    /** Per-track curves are written to a separate file in the app's internal storage. */
     fun persistTracks() {
         val dir = appCtx?.filesDir ?: return
-        trackGains.entries.removeAll { e -> e.value.all { it == 0f } } // плоские кривые не храним
+        trackGains.entries.removeAll { e -> e.value.all { it == 0f } } // we do not store flat curves
         val o = JSONObject()
         for ((k, v) in trackGains) {
             val a = JSONArray()
@@ -217,7 +217,7 @@ object AudioFx {
         }
     }
 
-    // ---------- Кривые ----------
+    // ---------- Curves ----------
 
     fun setCurrentUri(uri: String?) {
         if (currentUri == uri) return
@@ -232,7 +232,7 @@ object AudioFx {
         refresh()
     }
 
-    /** Сброс всех настроек звука и эквалайзеров (общего и отдельных треков) к заводским. */
+    /** Reset of all sound settings and equalizers (global and per-track) to factory defaults. */
     fun resetAll() {
         mono = false
         normalize = false
@@ -283,7 +283,7 @@ object AudioFx {
         refresh()
     }
 
-    /** Не применять общий эквалайзер к этому треку? */
+    /** Should the global equalizer be skipped for this track? */
     fun isGlobalExcluded(uri: String?): Boolean = uri != null && key(uri) in globalExcluded
 
     fun setGlobalExcluded(uri: String, excluded: Boolean) {
@@ -291,15 +291,15 @@ object AudioFx {
         refresh()
     }
 
-    /** Сколько треков имеют собственную (не плоскую) кривую. */
+    /** How many tracks have their own (non-flat) curve. */
     fun customTrackCount(): Int = trackGains.values.count { v -> v.any { it != 0f } }
 
-    /** Пересчитывает действующие значения по режиму и текущему треку. */
+    /** Recomputes the effective values by mode and the current track. */
     fun refresh() {
         gains = when (eqMode) {
             EqMode.OFF -> ZERO
             EqMode.GLOBAL ->
-                // Трек, исключённый из общей настройки, играет со своей кривой (или без обработки, если её нет)
+                // A track excluded from the global setting plays with its own curve (or unprocessed if it has none)
                 if (isGlobalExcluded(currentUri)) currentUri?.let { trackGains[key(it)] } ?: ZERO
                 else globalGains
             EqMode.PER_TRACK -> currentUri?.let { trackGains[key(it)] } ?: ZERO
@@ -311,8 +311,8 @@ object AudioFx {
     }
 
     /**
-     * Ключ трека. Берём идентификатор документа (например, «primary:Music/Rock/song.mp3»), а не весь адрес:
-     * он не зависит от того, какую папку выбрали в настройках, поэтому настройки трека переживают смену папки.
+     * Track key. We take the document id (for example "primary:Music/Rock/song.mp3") rather than the whole address:
+     * it does not depend on which folder was chosen in settings, so a track's settings survive a folder change.
      */
     private fun key(uri: String): String = try {
         DocumentsContract.getDocumentId(Uri.parse(uri))
@@ -334,14 +334,14 @@ object AudioFx {
 }
 
 /**
- * Обработчик звука для ExoPlayer. Порядок обработки:
- *  1. Моно (усреднение левого и правого каналов).
- *  2. Нормализация громкости (медленная автоподстройка усиления к целевому уровню).
- *  3. 12-полосный эквалайзер (пиковые биквад-фильтры), басы (низкочастотная «полка»), требл (высокочастотная «полка»)
- *     и subsonic-фильтр (срез инфранизких частот).
- *  4. Мягкий ограничитель пиков.
+ * Audio processor for ExoPlayer. Processing order:
+ *  1. Mono (averaging the left and right channels).
+ *  2. Loudness normalization (slow automatic gain adjustment toward a target level).
+ *  3. 12-band equalizer (peaking biquad filters), bass (low shelf), treble (high shelf)
+ *     and the subsonic filter (cutting infrasonic frequencies).
+ *  4. Soft peak limiter.
  *
- * Работает с 16-битным PCM и float PCM; для остальных форматов остаётся неактивным.
+ * Works with 16-bit PCM and float PCM; stays inactive for other formats.
  */
 @UnstableApi
 class AudioFxProcessor : BaseAudioProcessor() {
@@ -350,7 +350,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
     private var channels = 2
     private var sampleRate = 44100.0
 
-    // Нормализация
+    // Normalization
     private var env = TARGET_POWER
     private var gain = 1.0
     private var envAttack = 0.0
@@ -358,10 +358,10 @@ class AudioFxProcessor : BaseAudioProcessor() {
     private var gainAttack = 0.0
     private var gainRelease = 0.0
 
-    // Фильтры: BANDS полос эквалайзера + бас + требл + 2 ступени subsonic-фильтра
+    // Filters: BANDS equalizer bands + bass + treble + 2 stages of the subsonic filter
     private val bassIdx = AudioFx.BANDS
     private val trebleIdx = AudioFx.BANDS + 1
-    private val subIdx = AudioFx.BANDS + 2 // и subIdx + 1
+    private val subIdx = AudioFx.BANDS + 2 // and subIdx + 1
     private val filterCount = AudioFx.BANDS + 4
     private val b0 = DoubleArray(filterCount)
     private val b1 = DoubleArray(filterCount)
@@ -369,7 +369,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
     private val a1 = DoubleArray(filterCount)
     private val a2 = DoubleArray(filterCount)
     private var active = IntArray(0)
-    private var z = DoubleArray(0) // состояния фильтров: канал × фильтр × 2
+    private var z = DoubleArray(0) // filter states: channel × filter × 2
     private var appliedVersion = -1
     private var preamp = 1.0
 
@@ -378,7 +378,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if ((enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) || inputAudioFormat.channelCount < 1) {
-            return AudioProcessor.AudioFormat.NOT_SET // обработчик неактивен для этого формата
+            return AudioProcessor.AudioFormat.NOT_SET // the processor is inactive for this format
         }
         floatMode = enc == C.ENCODING_PCM_FLOAT
         channels = inputAudioFormat.channelCount
@@ -413,7 +413,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
 
         if (appliedVersion != AudioFx.version) rebuildFilters()
 
-        // Интенсивное энергосбережение: всегда моно, без нормализации (фильтры отключает rebuildFilters)
+        // Intensive power saving: always mono, no normalization (filters are disabled by rebuildFilters)
         val eco = PowerSave.intensiveNow
         val doMono = (AudioFx.mono || eco) && channels == 2
         val doNorm = AudioFx.normalize && !eco
@@ -466,12 +466,12 @@ class AudioFxProcessor : BaseAudioProcessor() {
                 }
             }
         }
-        // неполный кадр в конце буфера (на практике не встречается) просто копируем
+        // an incomplete frame at the end of the buffer (does not occur in practice) is just copied
         while (inputBuffer.hasRemaining()) out.put(inputBuffer.get())
         out.flip()
     }
 
-    // ---------- Нормализация ----------
+    // ---------- Normalization ----------
 
     private fun normalizeFrame(s: DoubleArray) {
         var p = 0.0
@@ -481,7 +481,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
         env += (p - env) * (if (p > env) envAttack else envRelease)
 
         val desired = if (env < GATE_POWER) {
-            gain // тишина: усиление не меняем
+            gain // silence: gain is left unchanged
         } else {
             (TARGET_RMS / sqrt(env)).coerceIn(MIN_GAIN, MAX_GAIN)
         }
@@ -490,12 +490,12 @@ class AudioFxProcessor : BaseAudioProcessor() {
         for (c in s.indices) s[c] *= gain
     }
 
-    // ---------- Фильтры ----------
+    // ---------- Filters ----------
 
     private fun rebuildFilters() {
         appliedVersion = AudioFx.version
         if (PowerSave.intensiveNow) {
-            // Эквалайзер, басы, требл и subsonic не считаем вовсе: это самая дорогая для процессора часть обработки
+            // Equalizer, bass, treble and subsonic are not computed at all: this is the most CPU-expensive part of the processing
             active = IntArray(0)
             z.fill(0.0)
             preamp = 1.0
@@ -527,7 +527,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
             maxBoost = max(maxBoost, treble)
         }
         if (sub > 0.5) {
-            // Интенсивность 0...100 % → частота среза 12...40 Гц, две ступени Баттерворта (24 дБ/окт)
+            // Intensity 0...100 % → cutoff frequency 12...40 Hz, two Butterworth stages (24 dB/oct)
             val fc = SUB_MIN_HZ + (SUB_MAX_HZ - SUB_MIN_HZ) * (sub / AudioFx.SUB_MAX)
             highPass(subIdx, fc, SUB_Q1)
             highPass(subIdx + 1, fc, SUB_Q2)
@@ -535,7 +535,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
             on[subIdx + 1] = true
         }
 
-        // Выключенным фильтрам обнуляем состояние, чтобы при повторном включении не было щелчка
+        // Disabled filters get their state zeroed so that re-enabling does not produce a click
         val stride = filterCount * 2
         for (f in 0 until filterCount) {
             if (!on[f]) for (c in 0 until channels) {
@@ -545,11 +545,11 @@ class AudioFxProcessor : BaseAudioProcessor() {
         }
         active = (0 until filterCount).filter { on[it] }.toIntArray()
 
-        // Запас по уровню: часть усиления компенсируем, чтобы реже упираться в ограничитель
+        // Headroom: part of the gain is compensated so we hit the limiter less often
         preamp = 10.0.pow(-0.5 * maxBoost / 20.0)
     }
 
-    /** Пиковый (колокольный) фильтр, формулы RBJ Audio EQ Cookbook. */
+    /** Peaking (bell) filter, RBJ Audio EQ Cookbook formulas. */
     private fun peaking(i: Int, freq: Double, gainDb: Double, q: Double) {
         val a = 10.0.pow(gainDb / 40.0)
         val w0 = 2.0 * PI * freq / sampleRate
@@ -563,7 +563,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
         a2[i] = (1.0 - alpha / a) / a0
     }
 
-    /** Низкочастотная «полка» (усиление басов), формулы RBJ Audio EQ Cookbook при S = 1. */
+    /** Low shelf (bass boost), RBJ Audio EQ Cookbook formulas at S = 1. */
     private fun lowShelf(i: Int, freq: Double, gainDb: Double) {
         val a = 10.0.pow(gainDb / 40.0)
         val w0 = 2.0 * PI * freq / sampleRate
@@ -578,7 +578,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
         a2[i] = ((a + 1) + (a - 1) * cosW - twoSqrtAAlpha) / a0
     }
 
-    /** Высокочастотная «полка» (усиление требла), формулы RBJ Audio EQ Cookbook при S = 1. */
+    /** High shelf (treble boost), RBJ Audio EQ Cookbook formulas at S = 1. */
     private fun highShelf(i: Int, freq: Double, gainDb: Double) {
         val a = 10.0.pow(gainDb / 40.0)
         val w0 = 2.0 * PI * freq / sampleRate
@@ -593,7 +593,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
         a2[i] = ((a + 1) - (a - 1) * cosW - twoSqrtAAlpha) / a0
     }
 
-    /** Фильтр высоких частот (срез инфранизких), формулы RBJ Audio EQ Cookbook. */
+    /** High-pass filter (cutting infrasonic frequencies), RBJ Audio EQ Cookbook formulas. */
     private fun highPass(i: Int, freq: Double, q: Double) {
         val w0 = 2.0 * PI * freq / sampleRate
         val cosW = cos(w0)
@@ -614,9 +614,9 @@ class AudioFxProcessor : BaseAudioProcessor() {
     private fun coef(seconds: Double) = 1.0 - exp(-1.0 / (sampleRate * seconds))
 
     private companion object {
-        const val TARGET_RMS = 0.16           // около -16 dBFS
+        const val TARGET_RMS = 0.16           // about -16 dBFS
         const val TARGET_POWER = TARGET_RMS * TARGET_RMS
-        const val GATE_POWER = 1e-6           // около -60 dBFS: ниже считаем тишиной
+        const val GATE_POWER = 1e-6           // about -60 dBFS: below that we consider it silence
         const val MIN_GAIN = 0.25             // -12 dB
         const val MAX_GAIN = 2.8              // +9 dB
         const val LIMIT_KNEE = 0.9
@@ -624,7 +624,7 @@ class AudioFxProcessor : BaseAudioProcessor() {
         const val TREBLE_CORNER_HZ = 6000.0
         const val SUB_MIN_HZ = 12.0
         const val SUB_MAX_HZ = 40.0
-        const val SUB_Q1 = 0.5412 // добротности 4-го порядка Баттерворта (две ступени)
+        const val SUB_Q1 = 0.5412 // Q factors of the 4th-order Butterworth (two stages)
         const val SUB_Q2 = 1.3066
     }
 }

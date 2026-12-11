@@ -282,7 +282,7 @@
     <string name="cloud_notif_channel">Загрузка из облака</string>
     <string name="cloud_notif_title">Загрузка из %1$s</string>
 
-    <!-- Стемы (ИИ) -->
+    <!-- Stems (AI) -->
     <string name="menu_create_stems">Создать стемы</string>
     <string name="stems_title">Создать стемы</string>
     <string name="stems_section_title">Стемы (ИИ)</string>

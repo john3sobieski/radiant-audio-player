@@ -38,22 +38,22 @@ class MainActivity : ComponentActivity() {
 
     private val vm: PlayerViewModel by viewModels()
 
-    /** Подставляет выбранный в настройках язык: все `stringResource` и `plurals` берут перевод из этих ресурсов. */
+    /** Applies the language chosen in settings: every `stringResource` and `plurals` reads its translation from these resources. */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* не критично */ }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* not critical */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PowerSave.load(this)
-        // Холодный старт при включённой блокировке: приложение сразу закрыто экраном ввода кода
+        // Cold start with the lock enabled: the app is immediately covered by the code entry screen
         AppLock.init(this)
         applySecure(AppLock.locked)
         enableEdgeToEdge()
-        // Возврат из браузера после входа в Dropbox (если приложение было выгружено из памяти)
+        // Return from the browser after Dropbox sign-in (if the app was evicted from memory)
         CloudAuth.handleRedirect(this, intent)
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            // Защита от скриншотов и записи экрана только на экране ввода кода
+            // Screenshot and screen recording protection only on the code entry screen
             val secure = AppLock.locked
             SideEffect { applySecure(secure) }
             AppTheme(vm.themeMode) {
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Box(Modifier.fillMaxSize()) {
                             App(vm)
-                            // Создание кода / подтверждение перед отключением блокировки: слой поверх всего приложения
+                            // Code creation / confirmation before disabling the lock: a layer over the whole app
                             AppLock.flow?.let { LockFlowOverlay(it) }
                         }
                     }
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         CloudSync.appVisible = true
         Stems.appVisible = true
-        // Каждый вход в приложение (запуск или возврат из фона): проверяем папку на новые и удалённые файлы
+        // Every entry into the app (launch or return from background): check the folder for new and deleted files
         vm.refresh()
     }
 
@@ -108,13 +108,13 @@ class MainActivity : ComponentActivity() {
         CloudSync.appVisible = false
         Stems.appVisible = false
         CoverStore.flush()
-        // Каждый уход в фон закрывает приложение блокировкой. Пересоздание активности (смена языка, поворот)
-        // и системное окно выбора папки, которое мы сами открыли, уходом не считаются.
+        // Every trip to background locks the app. Activity recreation (language change, rotation)
+        // and the system folder picker that we opened ourselves do not count as leaving.
         if (!isChangingConfigurations && !AppLock.consumeSkip()) AppLock.lockNow()
     }
 }
 
-/** Чисто чёрная тёмная схема (как OLED-темы): фон и поверхности #000000, а карточки и диалоги чуть светлее, чтобы читались на чёрном. */
+/** Pure black dark scheme (like OLED themes): background and surfaces #000000, cards and dialogs slightly lighter so they stay readable on black. */
 private fun ColorScheme.asOled(): ColorScheme = copy(
     background = Color.Black,
     surface = Color.Black,
@@ -125,13 +125,13 @@ private fun ColorScheme.asOled(): ColorScheme = copy(
     surfaceContainer = Color(0xFF121212),
     surfaceContainerHigh = Color(0xFF1A1A1A),
     surfaceContainerHighest = Color(0xFF242424),
-    // Тональное затемнение (tonalElevation) не должно подкрашивать чёрный в серый
+    // Tonal elevation must not tint black to gray
     surfaceTint = Color.Black,
 )
 
 @Composable
 fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    // Интенсивное энергосбережение: тема всегда чёрная, выбранная пользователем при этом не теряется
+    // Intensive power saving: the theme is always black, while the user's own choice is kept
     val dark = if (PowerSave.intensive) true else when (mode) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -143,11 +143,11 @@ fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         dark -> darkColorScheme().asOled()
         else -> lightColorScheme()
     }
-    // При смене темы цвета плавно перетекают, а не меняются скачком
+    // On theme change, colors blend smoothly instead of switching abruptly
     val scheme = target.animated()
 
-    // Значки статус-бара и панели навигации и фон окна должны следовать теме приложения, а не системной
-    // (иначе при «Ясный» на тёмном телефоне значки были бы белыми на светлом фоне, и наоборот).
+    // Status bar and navigation bar icons and the window background must follow the app theme, not the system one
+    // (otherwise with "Light" on a dark phone the icons would be white on a light background, and vice versa).
     val activity = ctx as? ComponentActivity
     val windowBg = scheme.background.toArgb()
     SideEffect {
@@ -163,7 +163,7 @@ fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     }
 
     MaterialTheme(colorScheme = scheme) {
-        // Энергосбережение: у нажатий нет анимированной «ряби»
+        // Power saving: taps have no animated ripple
         CompositionLocalProvider(LocalIndication provides (if (PowerSave.reduceMotion) NoIndication else LocalIndication.current)) {
             content()
         }

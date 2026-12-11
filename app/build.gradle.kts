@@ -14,37 +14,37 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // Ключ для загрузки из облака (Dropbox App key). Он не секретен (вход идёт через PKCE),
-        // но и не хранятся в репозитории: приходит из переменной окружения (переменная GitHub Actions).
-        // Если ключ не задан, блок загрузки из облака в настройках просто не показывается.
+        // Key for cloud download (Dropbox App key). It is not secret (sign-in uses PKCE),
+        // but it is not stored in the repository either: it comes from an environment variable (a GitHub Actions variable).
+        // If the key is not set, the cloud download block in settings is simply not shown.
         val dropboxKey = (System.getenv("DROPBOX_APP_KEY") ?: "").trim()
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxKey\"")
-        // Схема адреса, на который Dropbox возвращает в приложение после входа (см. AndroidManifest.xml)
+        // Scheme of the address Dropbox returns to the app after sign-in (see AndroidManifest.xml)
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxKey.ifEmpty { "unconfigured" }
 
-        // Нативные библиотеки (ONNX Runtime, FFmpeg) входят в APK для каждой архитектуры отдельно. Оставляем только ARM
-        // (все современные и практически все старые телефоны); x86/x86_64 нужны лишь эмуляторам и занимают половину веса APK.
+        // Native libraries (ONNX Runtime, FFmpeg) go into the APK separately for each architecture. We keep only ARM
+        // (all modern and almost all old phones); x86/x86_64 are only needed by emulators and take half of the APK size.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
-    // Переводы библиотек (Compose, Material, Media3) только для языков приложения; остальные языки в APK не нужны:
-    // для них всё равно используется английский.
+    // Library translations (Compose, Material, Media3) only for the app's languages; other languages are not needed in the APK:
+    // English is used for them anyway.
     androidResources {
         localeFilters += listOf("en", "de", "ru", "uk", "zh", "ja", "fr", "cs", "es", "pl")
     }
 
     packaging {
         resources {
-            // Отладочные/служебные файлы библиотек, которые в работе приложения не участвуют
+            // Debug/service files of libraries that play no part in the app's work
             excludes += setOf("DebugProbesKt.bin", "kotlin-tooling-metadata.json")
         }
     }
 
-    // Ключ подписи release хранится вне репозитория: путь и пароль приходят из переменных окружения
-    // (секреты GitHub Actions). Если их нет (локальная сборка, форк), release подписывается стандартным
-    // отладочным ключом Android: такое приложение устанавливается, но не обновляет официальные сборки.
+    // The release signing key is kept outside the repository: the path and password come from environment variables
+    // (GitHub Actions secrets). If they are absent (local build, fork), release is signed with the standard
+    // Android debug key: such an app installs, but does not update official builds.
     val releaseKeystore = System.getenv("KEYSTORE_PATH")
     signingConfigs {
         if (releaseKeystore != null) {
@@ -59,7 +59,7 @@ android {
 
     buildTypes {
         release {
-            // R8: сжатие и оптимизация кода. Compose в release работает заметно плавнее, чем в debug.
+            // R8: code shrinking and optimization. Compose runs noticeably smoother in release than in debug.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -91,11 +91,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
 
-    // ONNX Runtime: запуск сетей Open-Unmix (umxhq) для разделения на стемы. Версия 1.22+ нужна для страниц памяти 16 КБ (Android 15+).
+    // ONNX Runtime: runs the Open-Unmix (umxhq) networks for stem separation. Version 1.22+ is needed for 16 KB memory pages (Android 15+).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
-    // FFmpeg-декодер Media3 (ALAC). AAR собирается в CI (см. .github/workflows/build.yml) и кладётся в app/libs.
-    // Если файла нет (обычная локальная сборка), приложение собирается и работает без ALAC.
+    // Media3 FFmpeg decoder (ALAC). The AAR is built in CI (see .github/workflows/build.yml) and placed in app/libs.
+    // If the file is absent (regular local build), the app builds and works without ALAC.
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 }
 kotlin {

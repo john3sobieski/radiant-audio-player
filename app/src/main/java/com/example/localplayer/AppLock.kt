@@ -13,36 +13,36 @@ import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/** Вид блокировки приложения. [NONE] — блокировка выключена (по умолчанию). */
+/** Type of app lock. [NONE] means the lock is off (the default). */
 enum class LockType(@StringRes val label: Int, val length: Int) {
     NONE(R.string.lock_sub_off, 0),
     PIN4(R.string.lock_type_pin4, 4),
     PIN6(R.string.lock_type_pin6, 6),
     CUSTOM(R.string.lock_type_custom, 0);
 
-    /** Код из цифр фиксированной длины (вводится своей клавиатурой). */
+    /** Fixed-length numeric code (entered with the app's own keypad). */
     val isPin: Boolean get() = length > 0
 }
 
-/** Что сейчас показано поверх приложения: создание кода или подтверждение кодом перед отключением блокировки. */
+/** What is currently shown over the app: code creation, or code confirmation before disabling the lock. */
 sealed interface LockFlow {
     data class Setup(val type: LockType) : LockFlow
     data object Disable : LockFlow
 
-    /** Смена кода: сначала текущий код, затем выбор вида и создание нового (с новым recovery-файлом). */
+    /** Changing the code: current code first, then choose the type and create a new one (with a new recovery file). */
     data object Change : LockFlow
 }
 
-/** Итог попытки ввода кода. [BLOCKED] — включена пауза после серии ошибок, код даже не проверялся. */
+/** Result of a code entry attempt. [BLOCKED] means a pause after a series of failures is active; the code was not even checked. */
 enum class Attempt { OK, WRONG, BLOCKED }
 
 /**
- * Опциональная блокировка приложения кодом.
+ * Optional app lock with a code.
  *
- *  - Сам код и recovery-код нигде не хранятся: только соль и PBKDF2-хэш.
- *  - [locked] — читается в Compose; живёт, пока жив процесс. После смерти процесса приложение снова стартует заблокированным.
- *  - Recovery-код — 12 случайных слов. Они записываются в .txt, который пользователь сам сохраняет на телефоне;
- *    на экране блокировки этот файл выбирается через «Забыл пароль» и снимает блокировку.
+ *  - The code and the recovery code are never stored: only a salt and a PBKDF2 hash.
+ *  - [locked] is read in Compose; it lives as long as the process. After process death the app starts locked again.
+ *  - The recovery code is 12 random words. They are written to a .txt that the user saves on the phone themselves;
+ *    on the lock screen this file is picked via "Forgot password" and removes the lock.
  */
 object AppLock {
 
@@ -60,7 +60,7 @@ object AppLock {
     private const val K_UNTIL = "blocked_until"
     private const val ITERATIONS = 30_000
 
-    /** Защита от перебора: после каждых [FREE_ATTEMPTS] подряд неверных кодов пауза 30 с, дальше вдвое дольше, но не более 15 минут. */
+    /** Brute-force protection: after every [FREE_ATTEMPTS] wrong codes in a row, a 30 s pause, then doubling, capped at 15 minutes. */
     private const val FREE_ATTEMPTS = 5
     private const val BASE_DELAY_MS = 30_000L
     private const val MAX_DELAY_MS = 15 * 60_000L
@@ -72,19 +72,19 @@ object AppLock {
     @Volatile
     private var skipNext = false
 
-    /** Текущий вид блокировки (читается в Compose). */
+    /** Current lock type (read in Compose). */
     val type: LockType get() = typeState.value
 
-    /** Приложение сейчас закрыто экраном блокировки (читается в Compose). */
+    /** The app is currently covered by the lock screen (read in Compose). */
     val locked: Boolean get() = lockedState.value
 
-    /** Незавершённое создание кода / отключение (читается в Compose). */
+    /** Unfinished code creation / disabling (read in Compose). */
     var flow by mutableStateOf<LockFlow?>(null)
         private set
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Вызывается из onCreate. Первый вызов за жизнь процесса (холодный старт) закрывает приложение, если блокировка включена. */
+    /** Called from onCreate. The first call in the process's life (cold start) locks the app if the lock is enabled. */
     fun init(ctx: Context) {
         if (initialized) return
         initialized = true
@@ -94,7 +94,7 @@ object AppLock {
         lockedState.value = valid
     }
 
-    /** Закрывает приложение (уход в фон). Если блокировка выключена, ничего не делает. */
+    /** Locks the app (going to background). Does nothing if the lock is off. */
     fun lockNow() {
         if (typeState.value != LockType.NONE) {
             lockedState.value = true
@@ -103,8 +103,8 @@ object AppLock {
     }
 
     /**
-     * Следующий уход в фон не блокирует приложение. Нужно перед системными окнами выбора (папка с музыкой):
-     * на время такого окна наша активность уходит в onStop.
+     * The next trip to background will not lock the app. Needed before system picker windows (music folder):
+     * while such a window is shown, our activity goes to onStop.
      */
     fun skipNextLock() {
         skipNext = true
@@ -120,7 +120,7 @@ object AppLock {
         lockedState.value = false
     }
 
-    // ---------- Сценарии поверх приложения ----------
+    // ---------- Flows over the app ----------
 
     fun startSetup(type: LockType) {
         if (type != LockType.NONE) flow = LockFlow.Setup(type)
@@ -138,9 +138,9 @@ object AppLock {
         flow = null
     }
 
-    // ---------- Хранение и проверка ----------
+    // ---------- Storage and verification ----------
 
-    /** Включает блокировку. Вызывать только когда recovery-файл уже сохранён. */
+    /** Enables the lock. Call only after the recovery file has been saved. */
     suspend fun enable(ctx: Context, type: LockType, code: String, recoveryWords: List<String>) {
         val codeSalt = randomBytes(16)
         val codeHash = withContext(Dispatchers.Default) { hash(code, codeSalt) }
@@ -161,14 +161,14 @@ object AppLock {
         lockedState.value = false
     }
 
-    /** Сколько ещё миллисекунд действует пауза после неверных попыток (0 — можно вводить). Пауза переживает перезапуск приложения. */
+    /** Milliseconds left in the pause after wrong attempts (0 means input is allowed). The pause survives an app restart. */
     fun lockoutLeftMs(ctx: Context): Long {
         val until = prefs(ctx).getLong(K_UNTIL, 0L)
-        // coerceAtMost: если часы перевели назад, пауза всё равно не дольше максимальной
+        // coerceAtMost: if the clock was set back, the pause is still no longer than the maximum
         return (until - System.currentTimeMillis()).coerceIn(0L, MAX_DELAY_MS)
     }
 
-    /** Проверка кода с учётом защиты от перебора. */
+    /** Checks the code with brute-force protection applied. */
     suspend fun attempt(ctx: Context, code: String): Attempt {
         if (lockoutLeftMs(ctx) > 0) return Attempt.BLOCKED
         val p = prefs(ctx)
@@ -187,21 +187,21 @@ object AppLock {
         return Attempt.WRONG
     }
 
-    /** [fileText] — содержимое выбранного recovery-файла. */
+    /** [fileText] is the content of the chosen recovery file. */
     suspend fun verifyRecovery(ctx: Context, fileText: String): Boolean {
         val normalized = normalizeRecovery(fileText)
-        // Длину не сверяем жёстко: файлы, созданные раньше (6 слов), тоже должны подходить; верность решает хэш
+        // Length is not strictly checked: older files (6 words) must work too; the hash decides validity
         if (normalized.isEmpty()) return false
         return matches(ctx, K_R_SALT, K_R_HASH, normalized)
     }
 
-    /** Новые 12 случайных слов для recovery-файла. */
+    /** 12 new random words for the recovery file. */
     fun newRecoveryWords(): List<String> {
-        // Слова в файле не повторяются
+        // Words in the file do not repeat
         return WORDS.toList().shuffled(SecureRandom()).take(RECOVERY_WORDS)
     }
 
-    /** Содержимое recovery-файла. */
+    /** Content of the recovery file. */
     fun recoveryFileText(words: List<String>): String = words.joinToString(" ") + "\n"
 
     private suspend fun matches(ctx: Context, saltKey: String, hashKey: String, secret: String): Boolean {
@@ -224,7 +224,7 @@ object AppLock {
 
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
 
-    /** Допустимый символ своего кода: латинская буква или цифра. */
+    /** Valid character of a custom code: a Latin letter or a digit. */
     fun isAllowedChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
     private val WORDS = arrayOf(

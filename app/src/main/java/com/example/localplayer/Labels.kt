@@ -4,29 +4,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 
-// Подписи, которые зависят от языка интерфейса. В данных (кэш библиотеки, файл плейлистов, ключи альбомов) лежат служебные
-// значения, а на экране вместо них показывается перевод.
+// Labels that depend on the UI language. Data (library cache, playlists file, album keys) holds service
+// values, and the screen shows a translation instead.
 
-/** Исполнитель для показа: служебное «нет исполнителя» заменяется переводом. */
+/** Artist for display: the service "no artist" value is replaced with a translation. */
 @Composable
 internal fun artistText(artist: String): String =
     if (artist == NO_ARTIST) stringResource(R.string.unknown_artist) else artist
 
-/** Альбом для показа: служебное «нет альбома» заменяется переводом. */
+/** Album for display: the service "no album" value is replaced with a translation. */
 @Composable
 internal fun albumText(album: String): String =
     if (album == NO_ALBUM) stringResource(R.string.no_album) else album
 
-/** Название плейлиста для показа: у «Понравившихся треков» оно зависит от языка, у остальных — как ввёл пользователь. */
+/** Playlist name for display: for "Liked tracks" it depends on the language, for others it is as the user typed it. */
 @Composable
 internal fun Playlist.label(): String =
     if (id == FAVORITES_ID) stringResource(R.string.favorites_name) else name
 
-/** «Очередь N». */
+/** "Queue N". */
 @Composable
 internal fun PlayQueue.label(): String = stringResource(R.string.queue_name, id + 1)
 
-/** «5 треков» с правильной формой слова для текущего языка (во всех языках приложения свои правила множественного числа). */
+/** "5 tracks" with the right word form for the current language (every app language has its own plural rules). */
 @Composable
 internal fun tracksCount(n: Int): String =
     LocalContext.current.resources.getQuantityString(R.plurals.tracks_count, n, n)

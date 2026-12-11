@@ -14,12 +14,12 @@ import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 /**
- * Дисковый кэш обложек. Сделан экономным по месту:
- *  - хранятся только уменьшенные копии в WebP (192 px для списков, 640 px для плеера и экрана альбома);
- *  - файл называется по хэшу картинки, поэтому у всех треков одного альбома одна общая копия;
- *  - треки без обложки запоминаются в индексе, файл повторно не открывается;
- *  - удалённые из библиотеки треки и их картинки вычищаются после сканирования;
- *  - лежит в cacheDir: систему можно очистить, и Android сам освободит место при нехватке.
+ * Disk cache of covers. Made space-efficient:
+ *  - only downscaled WebP copies are stored (192 px for lists, 640 px for the player and album screen);
+ *  - the file is named by the image hash, so all tracks of one album share one copy;
+ *  - tracks without a cover are remembered in the index, the file is not reopened;
+ *  - tracks removed from the library and their images are purged after scanning;
+ *  - lives in cacheDir: the system can clear it, and Android frees the space itself when low.
  */
 object CoverStore {
     private const val SMALL_PX = 192
@@ -28,11 +28,11 @@ object CoverStore {
     private const val NONE = "-"
 
     private var dir: File? = null
-    private val index = HashMap<String, String>() // ключ трека -> хэш картинки или NONE
+    private val index = HashMap<String, String>() // track key -> image hash or NONE
     private val lock = Any()
     private var dirty = 0
 
-    /** В каком из двух размеров хранить обложку, которой нужно [targetPx] пикселей. */
+    /** Which of the two sizes to store a cover in, given that it needs [targetPx] pixels. */
     fun tierPx(targetPx: Int): Int = if (targetPx <= 200) SMALL_PX else LARGE_PX
 
     private fun ensureDir(ctx: Context): File = synchronized(lock) {
@@ -48,7 +48,7 @@ object CoverStore {
         }
     }
 
-    /** Блокирующий вызов: только из фонового потока. */
+    /** Blocking call: only from a background thread. */
     fun load(ctx: Context, uri: String, targetPx: Int): ImageBitmap? {
         val d = ensureDir(ctx)
         val tier = tierPx(targetPx)
@@ -145,15 +145,15 @@ object CoverStore {
         }
     }
 
-    /** Записывает индекс на диск (вызывается, когда приложение уходит в фон). */
+    /** Writes the index to disk (called when the app goes to background). */
     fun flush() {
         synchronized(lock) { if (dirty > 0) saveLocked() }
     }
 
-    /** Сколько места занимает кэш обложек на диске (байты). */
+    /** How much disk space the cover cache takes (bytes). */
     fun sizeBytes(ctx: Context): Long = ensureDir(ctx).listFiles()?.sumOf { it.length() } ?: 0L
 
-    /** Полная очистка (при смене папки и «Пересканировать»): так подхватываются изменённые обложки. */
+    /** Full clear (on folder change and "Rescan"): this way changed covers are picked up. */
     fun clear(ctx: Context) {
         val d = ensureDir(ctx)
         synchronized(lock) {
@@ -163,7 +163,7 @@ object CoverStore {
         }
     }
 
-    /** Убирает записи и картинки треков, которых больше нет в библиотеке, чтобы кэш не копил мусор. */
+    /** Removes entries and images of tracks no longer in the library, so the cache does not accumulate junk. */
     fun prune(ctx: Context, validUris: Collection<String>) {
         val d = ensureDir(ctx)
         val valid = HashSet<String>(validUris.size * 2)

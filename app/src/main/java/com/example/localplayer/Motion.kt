@@ -67,19 +67,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // =====================================================================
-// Единый язык движения приложения
+// The app's single language of motion
 //
-//  - нажатие: элемент «вдавливается» (scale) на пружине, без стандартной круглой ряби Android;
-//  - отпускание: пружинистый возврат с лёгким «перелётом»;
-//  - переключатели: цвет плавно перетекает, значок «подпрыгивает»;
-//  - формы и цвета не прыгают, а перетекают друг в друга.
-// Все компоненты ниже используют одни и те же пружины, чтобы интерфейс ощущался цельным.
+//  - press: the element is "pressed in" (scale) on a spring, without the standard round Android ripple;
+//  - release: a springy return with a slight "overshoot";
+//  - toggles: color flows smoothly, the icon "bounces";
+//  - shapes and colors do not jump but flow into each other.
+// All components below use the same springs so the interface feels cohesive.
 // =====================================================================
 
-/** Пружина нажатия: быстрая, с небольшим отскоком. */
+/** Press spring: fast, with a small bounce. */
 private fun <T> pressSpring() = mspring<T>(dampingRatio = 0.5f, stiffness = 650f)
 
-/** Нажатие без визуальной «ряби» (энергосбережение). */
+/** Press without a visual "ripple" (power saving). */
 internal object NoIndication : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
     override fun hashCode(): Int = -1
@@ -87,8 +87,8 @@ internal object NoIndication : IndicationNodeFactory {
 }
 
 /**
- * Переключатель. В обычном режиме — стандартный Switch с его анимацией; при энергосбережении — такой же по виду,
- * но без движения: ползунок сразу встаёт на место.
+ * Switch. In normal mode it is the standard Switch with its animation; under power saving it looks the same,
+ * but without motion: the thumb snaps into place immediately.
  */
 @Composable
 fun AppSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -115,7 +115,7 @@ fun AppSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
     }
 }
 
-/** Масштаб при нажатии. Применять до clickable/clip, чтобы масштабировался весь элемент. */
+/** Scale on press. Apply before clickable/clip so the whole element scales. */
 @Composable
 fun Modifier.pressScale(source: InteractionSource, pressedScale: Float = 0.88f): Modifier {
     val pressed by source.collectIsPressedAsState()
@@ -126,7 +126,7 @@ fun Modifier.pressScale(source: InteractionSource, pressedScale: Float = 0.88f):
     }
 }
 
-/** Кнопка без рябы: вдавливается при нажатии. Может иметь фон и любую форму (в том числе анимируемую). */
+/** Button without ripple: pressed in on tap. Can have a background and any shape (including an animated one). */
 @Composable
 fun PressBox(
     onClick: () -> Unit,
@@ -150,9 +150,9 @@ fun PressBox(
 }
 
 /**
- * Нажатие на строку списка (трек, альбом, плейлист): строка слегка вдавливается, а под ней вспыхивает
- * скруглённая подсветка акцентным цветом, которая медленно гаснет. [highlighted] — постоянная лёгкая
- * подсветка (например, играющий трек). ListItem внутри должен быть с прозрачным фоном.
+ * Tap on a list row (track, album, playlist): the row is slightly pressed in, and beneath it a
+ * rounded highlight in the accent color flashes and slowly fades out. [highlighted] is a constant light
+ * highlight (for example, the playing track). The ListItem inside must have a transparent background.
  */
 @Composable
 fun Modifier.pressableRow(onClick: () -> Unit, highlighted: Boolean = false): Modifier {
@@ -185,13 +185,13 @@ fun Modifier.pressableRow(onClick: () -> Unit, highlighted: Boolean = false): Mo
 // Play / Pause
 // ---------------------------------------------------------------------
 
-/** Значок, который перетекает из треугольника «play» в две полоски «pause» (и обратно) с пружинным отскоком. */
+/** Icon that morphs from the "play" triangle into the two "pause" bars (and back) with a spring bounce. */
 @Composable
 fun PlayPauseIcon(playing: Boolean, tint: Color, iconSize: Dp, modifier: Modifier = Modifier) {
     val t by animateFloatAsState(if (playing) 1f else 0f, mspring(dampingRatio = 0.7f, stiffness = 380f), label = "playPause")
     Canvas(modifier.size(iconSize)) {
         val k = this.size.minDimension / 24f
-        // Треугольник разрезан на две части, каждая — четырёхугольник, как и полоска паузы
+        // The triangle is cut into two parts, each a quadrilateral, like a pause bar
         val playL = floatArrayOf(7f, 5f, 13f, 8.5f, 13f, 15.5f, 7f, 19f)
         val pauseL = floatArrayOf(6f, 5f, 10f, 5f, 10f, 19f, 6f, 19f)
         val playR = floatArrayOf(13f, 8.5f, 19f, 12f, 19f, 12f, 13f, 15.5f)
@@ -206,7 +206,7 @@ fun PlayPauseIcon(playing: Boolean, tint: Color, iconSize: Dp, modifier: Modifie
             p.close()
             return p
         }
-        val round = Stroke(width = 1.8f * k, join = StrokeJoin.Round) // скругляет углы
+        val round = Stroke(width = 1.8f * k, join = StrokeJoin.Round) // rounds the corners
         for (p in listOf(quad(playL, pauseL), quad(playR, pauseR))) {
             drawPath(p, tint)
             drawPath(p, tint, style = round)
@@ -214,7 +214,7 @@ fun PlayPauseIcon(playing: Boolean, tint: Color, iconSize: Dp, modifier: Modifie
     }
 }
 
-/** Главная кнопка: круг при паузе, «мягкий квадрат» при игре; форма перетекает на пружине. */
+/** Main button: a circle when paused, a "soft square" when playing; the shape flows on a spring. */
 @Composable
 fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, buttonSize: Dp, iconSize: Dp, modifier: Modifier = Modifier) {
     val corner by animateDpAsState(
@@ -234,7 +234,7 @@ fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, buttonSize: Dp, iconS
     }
 }
 
-/** «Предыдущий» / «Следующий»: при нажатии значок толкается в свою сторону и пружинисто возвращается. */
+/** "Previous" / "Next": on press the icon is pushed in its direction and springs back. */
 @Composable
 fun SkipButton(
     icon: ImageVector,
@@ -267,7 +267,7 @@ fun SkipButton(
     }
 }
 
-/** Кнопка-переключатель (перемешать, повтор): цвет перетекает, значок «подпрыгивает», снизу появляется точка. */
+/** Toggle button (shuffle, repeat): color flows, the icon "bounces", a dot appears below. */
 @Composable
 fun ToggleIconButton(
     active: Boolean,
@@ -307,8 +307,8 @@ fun ToggleIconButton(
 }
 
 /**
- * Крупная «таблетка» действия («Играть», «Вперемешку»): вдавливается при нажатии, а значок на пружине
- * подпрыгивает (или, при [spin], делает оборот с отскоком).
+ * Large action "pill" ("Play", "Shuffle"): pressed in on tap, and the icon bounces on a spring
+ * (or, with [spin], makes a full turn with a bounce).
  */
 @Composable
 fun ActionPill(
@@ -350,7 +350,7 @@ fun ActionPill(
         shape = RoundedCornerShape(21.dp),
         color = bg,
     ) {
-        // Текст и значок плавно перетекают при смене состояния («Играть» ⇄ «Пауза»), ширина таблетки анимируется
+        // Text and icon flow smoothly on state change ("Play" ⇄ "Pause"), the pill width is animated
         AnimatedContent(
             targetState = label to icon,
             transitionSpec = { fadeIn(mtween(200, delayMillis = 60)) togetherWith fadeOut(mtween(120)) },
@@ -378,12 +378,12 @@ fun ActionPill(
 }
 
 // ---------------------------------------------------------------------
-// Сердечко
+// Heart
 // ---------------------------------------------------------------------
 
 /**
- * Сердечко: при добавлении «выпрыгивает» с пружинным отскоком и рассыпает кольцо и искры; при снятии
- * коротко сжимается. Смена трека не запускает анимацию (сравнение идёт внутри одного [trackKey]).
+ * Heart: on adding it "jumps out" with a spring bounce and scatters a ring and sparks; on removal
+ * it briefly shrinks. A track change does not trigger the animation (the comparison is within one [trackKey]).
  */
 @Composable
 fun AnimatedHeart(saved: Boolean, trackKey: Any?, enabled: Boolean, description: String, onClick: () -> Unit) {
@@ -396,7 +396,7 @@ fun AnimatedHeart(saved: Boolean, trackKey: Any?, enabled: Boolean, description:
         val changed = saved != prev
         prev = saved
         if (changed && PowerSave.reduceMotion) {
-            // Без искр и отскока: сердечко просто меняет вид (цвет и заливка)
+            // No sparks or bounce: the heart simply changes appearance (color and fill)
             scale.snapTo(1f)
         } else if (changed) {
             if (saved) {
@@ -452,12 +452,12 @@ fun AnimatedHeart(saved: Boolean, trackKey: Any?, enabled: Boolean, description:
 }
 
 // ---------------------------------------------------------------------
-// Переключатель режимов (темы, режимы эквалайзера)
+// Mode switch (themes, equalizer modes)
 // ---------------------------------------------------------------------
 
 /**
- * Сегментированный переключатель со скользящей «плашкой»: она на пружине перетекает под выбранный пункт,
- * цвет текста и размер значка меняются плавно.
+ * Segmented switch with a sliding "pill": it flows on a spring under the selected item,
+ * text color and icon size change smoothly.
  */
 @Composable
 fun SlidingSelector(
@@ -511,7 +511,7 @@ fun SlidingSelector(
     }
 }
 
-/** Пояснение под переключателем: при смене текст выезжает снизу и проявляется. */
+/** Hint under the switch: on change the text slides in from below and fades in. */
 @Composable
 fun SelectorCaption(text: String) {
     AnimatedContent(
@@ -527,19 +527,19 @@ fun SelectorCaption(text: String) {
 }
 
 // ---------------------------------------------------------------------
-// Меню «три точки»
+// "Three dots" menu
 // ---------------------------------------------------------------------
 
 /**
- * Кнопка «⋮» и всплывающее меню: сильно скруглённая карточка с тенью, пункты со значками выезжают по очереди.
- * Меню собственное (а не DropdownMenu), чтобы при закрытии оно так же плавно растворялось, как и появлялось:
- * стандартное меню исчезает почти мгновенно.
+ * The "⋮" button and a popup menu: a heavily rounded card with a shadow, items with icons slide in one by one.
+ * The menu is custom (not DropdownMenu) so that on closing it dissolves as smoothly as it appeared:
+ * the standard menu disappears almost instantly.
  */
 @Composable
 fun AppMenu(items: List<Pair<MenuKind, () -> Unit>>) {
-    var open by remember { mutableStateOf(false) }   // логическое состояние меню
-    var shown by remember { mutableStateOf(false) }  // окно остаётся в композиции, пока идёт анимация закрытия
-    val progress = remember { Animatable(0f) }       // 0 = скрыто, 1 = открыто
+    var open by remember { mutableStateOf(false) }   // logical state of the menu
+    var shown by remember { mutableStateOf(false) }  // the window stays in composition while the close animation runs
+    val progress = remember { Animatable(0f) }       // 0 = hidden, 1 = open
     val cs = MaterialTheme.colorScheme
     LaunchedEffect(open) {
         if (open) {
@@ -564,7 +564,7 @@ fun AppMenu(items: List<Pair<MenuKind, () -> Unit>>) {
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                // Внешний отступ нужен, чтобы тень не обрезалась границей окна
+                // The outer padding is needed so the shadow is not clipped by the window boundary
                 Box(
                     Modifier
                         .padding(MENU_SHADOW_PAD)
@@ -601,7 +601,7 @@ fun AppMenu(items: List<Pair<MenuKind, () -> Unit>>) {
 private const val MENU_ANIM_MS = 220
 private val MENU_SHADOW_PAD = 24.dp
 
-/** Меню выравнивается по правому краю кнопки «⋮», открывается вниз (или вверх, если снизу нет места) и не вылезает за экран. */
+/** The menu is aligned to the right edge of the "⋮" button, opens downward (or upward if there is no room below) and does not go off screen. */
 private class MenuPositionProvider(private val pad: Int, private val margin: Int, private val gap: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val minX = margin - pad
@@ -654,8 +654,8 @@ private fun AppMenuItem(index: Int, kind: MenuKind, onClick: () -> Unit) {
 }
 
 /**
- * Пункты меню «⋮». Подпись берётся из ресурсов (поэтому зависит от языка), значок и «опасность» заданы здесь:
- * раньше они определялись по началу русской подписи, а с переводами так делать нельзя.
+ * Items of the "⋮" menu. The label comes from resources (so it depends on the language), the icon and "danger" are set here:
+ * they used to be determined by the start of the Russian label, which cannot be done with translations.
  */
 enum class MenuKind(@StringRes val label: Int, val icon: ImageVector, val danger: Boolean = false) {
     ADD_TO_PLAYLIST(R.string.menu_add_to_playlist, Icons.AutoMirrored.Filled.PlaylistAdd),
@@ -670,13 +670,13 @@ enum class MenuKind(@StringRes val label: Int, val icon: ImageVector, val danger
 }
 
 // ---------------------------------------------------------------------
-// Плавная смена темы
+// Smooth theme change
 // ---------------------------------------------------------------------
 
-/** Цвета темы перетекают друг в друга, а не меняются скачком (используется при переключении светлой/тёмной темы). */
+/** Theme colors flow into each other instead of switching abruptly (used when switching the light/dark theme). */
 @Composable
 fun ColorScheme.animated(): ColorScheme {
-    // В режимах энергосбережения цвета меняются сразу: 28 одновременных анимаций цвета на каждый кадр перехода — дорого
+    // In power saving modes colors change immediately: 28 simultaneous color animations on every frame of the transition are expensive
     if (PowerSave.reduceMotion) return this
     val spec = mtween<Color>(360)
     @Composable

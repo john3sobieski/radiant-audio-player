@@ -24,8 +24,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 
 /**
- * Компоненты трека: четыре непересекающихся стема Open-Unmix, которые в сумме дают оригинал. Пользователь отмечает любые
- * из них, и они сводятся в ОДИН трек: «всё, кроме баса» — полный трек без баса, «всё, кроме вокала» — инструментал.
+ * Track components: four non-overlapping Open-Unmix stems that sum to the original. The user checks any
+ * of them and they are mixed into ONE track: "everything except bass" is the full track without bass, "everything except vocals" is the instrumental.
  */
 enum class Stem(@StringRes val label: Int, val model: StemModel, val tag: String) {
     VOCALS(R.string.stem_vocals, StemModel.VOCALS, "Vocals"),
@@ -34,10 +34,10 @@ enum class Stem(@StringRes val label: Int, val model: StemModel, val tag: String
     OTHER(R.string.stem_other, StemModel.OTHER, "Other");
 
     companion object {
-        /** Быстрый выбор «инструментал»: всё, кроме вокала. */
+        /** Quick pick "instrumental": everything except vocals. */
         val INSTRUMENTAL = setOf(DRUMS, BASS, OTHER)
 
-        /** Имя результата по набору: «No Bass», «Vocals + Drums»… Не зависит от языка, чтобы повтор перезаписывал тот же файл. */
+        /** Result name for a selection: "No Bass", "Vocals + Drums"… Language-independent, so a repeat overwrites the same file. */
         fun fileTag(selected: Set<Stem>): String {
             val missing = entries.filter { it !in selected }
             return when {
@@ -49,7 +49,7 @@ enum class Stem(@StringRes val label: Int, val model: StemModel, val tag: String
     }
 }
 
-/** Итог работы (диалог). [file] — имя созданного файла. */
+/** Result of the work (dialog). [file] is the name of the created file. */
 class StemNotice(
     val kind: Kind,
     val detail: String = "",
@@ -82,14 +82,14 @@ class StemNotice(
 }
 
 /**
- * Создание стемов и управление моделями. Состояние наблюдается из Compose (как у [CloudSync]); сама работа идёт
- * в сервисе переднего плана ([StemService]), чтобы не обрываться, когда приложение уходит в фон.
+ * Stem creation and model management. State is observed from Compose (like [CloudSync]); the work itself runs
+ * in a foreground service ([StemService]) so it is not cut off when the app goes to background.
  */
 object Stems {
 
     enum class Phase { IDLE, MODELS, DECODING, SEPARATING }
 
-    /** Папка внутри папки с музыкой, куда складываются результаты: «Stems/<исполнитель - название>/…». */
+    /** Folder inside the music folder where results go: "Stems/<artist - title>/…". */
     const val FOLDER = "Stems"
 
     private sealed interface Request {
@@ -101,13 +101,13 @@ object Stems {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * ИИ заблокирован в режимах энергосбережения «Средний» и «Интенсивный»: разбор и загрузка моделей сильно нагружают
-     * процессор и батарею. Читается в Compose (перерисовка при смене режима) и в обычном коде.
+     * AI is blocked in the "Medium" and "Intensive" power saving modes: processing and model downloads heavily load the
+     * CPU and battery. Read in Compose (recomposition on mode change) and in regular code.
      */
     val blocked: Boolean get() = PowerSave.mode != PowerMode.OFF
 
     init {
-        // Включили энергосбережение, пока идёт работа: останавливаем её (недописанные файлы удаляются)
+        // Power saving was enabled while work is running: stop it (unfinished files are deleted)
         PowerSave.addListener { if (blocked && busy) cancel() }
     }
     private var job: Job? = null
@@ -117,15 +117,15 @@ object Stems {
         private set
     val busy: Boolean get() = phase != Phase.IDLE
 
-    /** Общий прогресс текущей работы, 0..1. */
+    /** Overall progress of the current work, 0..1. */
     var progress by mutableFloatStateOf(0f)
         private set
 
-    /** Трек, который сейчас разбирается. */
+    /** The track being processed right now. */
     var track by mutableStateOf<Track?>(null)
         private set
 
-    /** Какая сеть работает сейчас; полностью готово блоков [chunkDone] из [chunkTotal]. */
+    /** Which network is running now; [chunkDone] of [chunkTotal] blocks fully done. */
     var currentModel by mutableStateOf<StemModel?>(null)
         private set
     var chunkDone by mutableIntStateOf(0)
@@ -133,32 +133,32 @@ object Stems {
     var chunkTotal by mutableIntStateOf(0)
         private set
 
-    /** Сколько секунд осталось (оценка по скорости уже сделанного); -1 — пока неизвестно. */
+    /** Seconds left (estimated from the speed so far); -1 means not known yet. */
     var etaSeconds by mutableLongStateOf(-1L)
         private set
 
-    /** Окно с прогрессом открыто. Если закрыто, поверх нижней панели показывается тонкая полоса. */
+    /** The progress window is open. If closed, a thin bar is shown above the bottom panel. */
     var showProgress by mutableStateOf(false)
 
-    /** Что показать пользователю (диалог). Сбрасывается интерфейсом. */
+    /** What to show the user (dialog). Reset by the UI. */
     var notice by mutableStateOf<StemNotice?>(null)
 
-    /** Модели, которые уже лежат на устройстве. */
+    /** Models already on the device. */
     var installed by mutableStateOf<Set<StemModel>>(emptySet())
         private set
 
-    /** Приложение на экране: по окончании отдельное уведомление не нужно. */
+    /** The app is on screen: no separate notification is needed at the end. */
     @Volatile
     var appVisible = false
 
-    /** Вызывается, когда появились новые файлы: плеер пересканирует папку. */
+    /** Called when new files appear: the player rescans the folder. */
     @Volatile
     var onCreated: (() -> Unit)? = null
 
     private const val DECODE_SHARE = 0.04f
     private var lastTick = -1f
 
-    // ---------- Модели ----------
+    // ---------- Models ----------
 
     fun refreshModels(ctx: Context) {
         val app = ctx.applicationContext
@@ -166,8 +166,8 @@ object Stems {
     }
 
     /**
-     * Каких моделей не хватает. Нужны всегда все четыре: маски нормируются между сетями (v² / Σv²), поэтому выбранные
-     * стемы в сумме дают точный оригинал, и ни один не получается тише, чем должен.
+     * Which models are missing. All four are always needed: masks are normalized across networks (v² / Σv²), so the selected
+     * stems sum to the exact original, and none ends up quieter than it should.
      */
     fun missingFor(stems: Set<Stem>): List<StemModel> =
         if (stems.isEmpty()) emptyList() else StemModel.entries.filter { it !in installed }
@@ -188,7 +188,7 @@ object Stems {
         begin(ctx, Request.Import(uris), Phase.MODELS)
     }
 
-    // ---------- Выбор стемов ----------
+    // ---------- Stem selection ----------
 
     fun loadSelection(ctx: Context): Set<Stem> {
         val saved = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("stem_selection", null)
@@ -201,9 +201,9 @@ object Stems {
             .edit().putString("stem_selection", stems.joinToString(",") { it.name }).apply()
     }
 
-    // ---------- Запуск ----------
+    // ---------- Start ----------
 
-    /** Запускает разбор трека. false, если запуск невозможен (причина показана в [notice] или не хватает моделей). */
+    /** Starts processing a track. false if starting is impossible (the reason is shown in [notice] or models are missing). */
     fun start(ctx: Context, track: Track, stems: Set<Stem>, tree: Uri): Boolean {
         if (blocked || busy || stems.isEmpty()) return false
         val app = ctx.applicationContext
@@ -241,7 +241,7 @@ object Stems {
 
     fun cancel() {
         if (pending != null && job == null) {
-            // сервис ещё не успел взять задачу
+            // the service has not picked up the task yet
             pending = null
             reset()
             return
@@ -249,13 +249,13 @@ object Stems {
         job?.cancel()
     }
 
-    /** Вызывается сервисом. false, если задачи нет или она уже идёт. */
+    /** Called by the service. false if there is no task or it is already running. */
     fun execute(ctx: Context, onProgress: () -> Unit, onEnd: () -> Unit): Boolean {
         val req = pending ?: return false
         pending = null
         val app = ctx.applicationContext
         lastTick = -1f
-        // Ленивый старт: поле job уже заполнено, когда задача начинает (и может сразу закончить) работу
+        // Lazy start: the job field is already filled when the task begins (and may finish right away)
         val j = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 when (req) {
@@ -291,7 +291,7 @@ object Stems {
         }
     }
 
-    /** Строка о том, что происходит сейчас: для окна прогресса и уведомления. */
+    /** Line about what is happening now: for the progress window and the notification. */
     fun statusText(ctx: Context): String {
         val c = AppLocale.localized(ctx)
         return when (phase) {
@@ -307,7 +307,7 @@ object Stems {
         }
     }
 
-    // ---------- Модели: скачивание и импорт ----------
+    // ---------- Models: download and import ----------
 
     private suspend fun download(app: Context, models: List<StemModel>, tick: () -> Unit) {
         val total = models.sumOf { it.bytes }.toFloat()
@@ -321,7 +321,7 @@ object Stems {
                 refreshModels(app)
             }
         } catch (e: CancellationException) {
-            // отмена пользователем: недокачанный файл уже удалён
+            // cancelled by the user: the partial file is already deleted
         } catch (e: Exception) {
             notice = StemNotice(StemNotice.Kind.ERROR, e.message ?: e.toString())
         } finally {
@@ -342,7 +342,7 @@ object Stems {
             }
             if (rejected.isNotEmpty()) notice = StemNotice(StemNotice.Kind.IMPORT_REJECTED, rejected.joinToString(", "))
         } catch (e: CancellationException) {
-            // отмена пользователем
+            // cancelled by the user
         } catch (e: Exception) {
             notice = StemNotice(StemNotice.Kind.ERROR, e.message ?: e.toString())
         } finally {
@@ -350,7 +350,7 @@ object Stems {
         }
     }
 
-    // ---------- Разбор трека ----------
+    // ---------- Track processing ----------
 
     private fun threads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
@@ -377,7 +377,7 @@ object Stems {
         val fileTag = Stem.fileTag(req.stems)
         var saved = false
         try {
-            // Временный файл с исходным звуком: 8 байт на отсчёт
+            // Temp file with the source audio: 8 bytes per sample
             val need = (t.durationMs / 1000.0 * StemSpec.SAMPLE_RATE * 8 * 1.1).toLong() + 64L * 1024 * 1024
             if (cache.usableSpace < need) throw StemException(StemException.Reason.NO_SPACE)
 
@@ -393,7 +393,7 @@ object Stems {
             val started = SystemClock.elapsedRealtime()
             val coroutine = currentCoroutineContext()
 
-            // Один файл: сумма выбранных стемов
+            // One file: the sum of the selected stems
             val rel = listOf(base, "$base - $fileTag.wav")
             val target = mirror.target(rel, overwrite = mirror.existingSize(rel) != null)
             var writer: WavWriter? = null
@@ -425,7 +425,7 @@ object Stems {
                 w.close()
                 saved = true
             } catch (e: Throwable) {
-                // Недописанный файл не оставляем
+                // Do not leave an unfinished file
                 runCatching { writer?.close() }
                 mirror.discard(target)
                 throw e

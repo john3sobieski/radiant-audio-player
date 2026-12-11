@@ -3,8 +3,8 @@ package com.example.localplayer
 private fun norm(s: String): String = s.lowercase().replace('ё', 'е')
 
 /**
- * Поиск по части слова и по целому слову без учёта регистра и «ё/е».
- * Запрос из нескольких слов находит элемент, в котором есть все слова (в любом порядке и в любом поле).
+ * Search by partial word and whole word, case-insensitive and ignoring the Russian "ё/е" difference.
+ * A multi-word query matches an item containing all the words (in any order and any field).
  */
 fun matchesQuery(query: String, vararg fields: String): Boolean {
     val tokens = norm(query).split(' ', '\t').filter { it.isNotEmpty() }
@@ -21,5 +21,5 @@ fun Track.matches(q: String) = matchesQuery(
 
 fun Album.matches(q: String) = matchesQuery(q, name.takeUnless { it == NO_ALBUM }.orEmpty(), artist.takeUnless { it == NO_ARTIST }.orEmpty())
 
-/** [label] — название так, как оно показано на экране (у «Понравившихся» оно зависит от языка). */
+/** [label] is the name as shown on screen (for "Liked tracks" it depends on the language). */
 fun Playlist.matches(q: String, label: String = name) = matchesQuery(q, label)

@@ -12,22 +12,22 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
-/** Строка текста песни с моментом начала (для текста с таймкодами). */
+/** A song lyrics line with its start time (for time-coded lyrics). */
 data class LyricLine(val timeMs: Long, val text: String)
 
-/** Результат загрузки текста для трека. */
+/** Result of loading lyrics for a track. */
 sealed interface LyricsResult {
-    /** Текста нет ни в тегах, ни в .lrc/.txt. */
+    /** No lyrics in the tags or in .lrc/.txt. */
     data object None : LyricsResult
 
-    /** Текст без таймкодов. Пустая строка в списке — разрыв между куплетами. */
+    /** Lyrics without timecodes. An empty string in the list is a break between verses. */
     data class Plain(val lines: List<String>) : LyricsResult
 
-    /** Текст с таймкодами, отсортирован по времени. */
+    /** Time-coded lyrics, sorted by time. */
     data class Synced(val lines: List<LyricLine>) : LyricsResult
 }
 
-/** Разбор текста песни: формат LRC (с таймкодами) или простой текст. */
+/** Parsing song lyrics: LRC format (time-coded) or plain text. */
 object LyricsParser {
     private val TIME = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
     private val WORD_TAG = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
@@ -43,7 +43,7 @@ object LyricsParser {
             val line = rawLine.trim()
             val meta = META.find(line)
             if (meta != null) {
-                // [offset:+500], [ti:...], [ar:...] — служебные теги, в текст не попадают
+                // [offset:+500], [ti:...], [ar:...] are service tags and do not go into the text
                 if (meta.groupValues[1].lowercase() == "offset") {
                     offset = meta.groupValues[2].trim().removePrefix("+").toLongOrNull() ?: 0L
                 }
@@ -75,13 +75,13 @@ object LyricsParser {
         }
 
         if (stamped.isNotEmpty()) {
-            val sorted = stamped.sortedBy { it.timeMs } // сортировка устойчивая: порядок строк с одним временем сохраняется
+            val sorted = stamped.sortedBy { it.timeMs } // sorting is stable: the order of lines with the same time is preserved
             return if (sorted.any { it.text.isNotEmpty() }) LyricsResult.Synced(sorted) else LyricsResult.None
         }
         return normalizePlain(plain)
     }
 
-    /** Убирает пустые строки в начале и конце, а подряд идущие пустые сводит к одной. */
+    /** Removes empty lines at the start and end, and collapses consecutive empty lines into one. */
     fun normalizePlain(lines: List<String>): LyricsResult {
         val out = ArrayList<String>()
         for (l in lines) {
@@ -93,15 +93,15 @@ object LyricsParser {
     }
 }
 
-/** Текст, найденный в тегах файла. */
+/** Lyrics found in the file's tags. */
 class TagLyrics(val text: String?, val synced: List<LyricLine>?)
 
-/** Чтение текста из тегов: ID3v2 (MP3 и др.), FLAC, Ogg Vorbis/Opus, MP4/M4A. Файл читается выборочно, обложки пропускаются. */
+/** Reading lyrics from tags: ID3v2 (MP3 etc.), FLAC, Ogg Vorbis/Opus, MP4/M4A. The file is read selectively, covers are skipped. */
 object LyricsTags {
     private const val MAX_FRAME = 2 * 1024 * 1024
     private const val MAX_OGG = 8L * 1024 * 1024
 
-    /** Есть ли в тегах пригодный текст. Вызывается при сканировании папки. */
+    /** Whether the tags contain usable lyrics. Called when scanning the folder. */
     fun hasLyrics(ctx: Context, uri: Uri): Boolean = runCatching {
         val t = read(ctx, uri) ?: return@runCatching false
         if (!t.synced.isNullOrEmpty()) return@runCatching true
@@ -126,7 +126,7 @@ object LyricsTags {
         }
     }.getOrNull()
 
-    // ---------- Общие помощники ----------
+    // ---------- Common helpers ----------
 
     private fun FileChannel.readAt(pos: Long, len: Int): ByteArray? {
         if (pos < 0 || len < 0 || len > MAX_FRAME * 4) return null
@@ -163,7 +163,7 @@ object LyricsTags {
         return out.toByteArray()
     }
 
-    /** Текст в «старой» кодировке: русские теги часто лежат в windows-1251, хотя помечены как ISO-8859-1. */
+    /** Text in a "legacy" encoding: Russian tags are often in windows-1251 even though they are marked as ISO-8859-1. */
     fun decodeLegacy(b: ByteArray, off: Int = 0, len: Int = b.size - off): String {
         var high = 0
         var letters = 0
@@ -176,7 +176,7 @@ object LyricsTags {
         return String(b, off, len, cs)
     }
 
-    /** Текст файла .lrc/.txt: BOM, UTF-8, иначе windows-1251 / Latin-1. */
+    /** Text of an .lrc/.txt file: BOM, UTF-8, otherwise windows-1251 / Latin-1. */
     fun decodeFile(b: ByteArray): String {
         if (b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte())
             return String(b, 3, b.size - 3, Charsets.UTF_8)
@@ -197,14 +197,14 @@ object LyricsTags {
     private fun id3Decode(b: ByteArray, off: Int, end: Int, enc: Int): String {
         if (end <= off) return ""
         return when (enc) {
-            1 -> String(b, off, end - off, Charsets.UTF_16) // BOM определяет порядок байт
+            1 -> String(b, off, end - off, Charsets.UTF_16) // the BOM determines the byte order
             2 -> String(b, off, end - off, Charsets.UTF_16BE)
             3 -> String(b, off, end - off, Charsets.UTF_8)
             else -> decodeLegacy(b, off, end - off)
         }
     }
 
-    /** Индекс начала терминатора строки начиная с [from]; для UTF-16 ищет пару нулей на чётной границе. */
+    /** Index of the start of the line terminator from [from]; for UTF-16 looks for a pair of zeros on an even boundary. */
     private fun termIndex(b: ByteArray, from: Int, enc: Int): Int {
         if (enc == 1 || enc == 2) {
             var i = from
@@ -240,7 +240,7 @@ object LyricsTags {
 
         while (pos + hdrLen <= end) {
             val fh = ch.readAt(pos, hdrLen) ?: break
-            if (fh[0] == 0.toByte()) break // дальше только заполнение
+            if (fh[0] == 0.toByte()) break // only padding after this
             val id = String(fh, 0, if (ver == 2) 3 else 4, Charsets.ISO_8859_1)
             val size = when (ver) {
                 2 -> ((fh[3].toInt() and 0xFF) shl 16) or ((fh[4].toInt() and 0xFF) shl 8) or (fh[5].toInt() and 0xFF)
@@ -252,7 +252,7 @@ object LyricsTags {
             if (wanted && size <= MAX_FRAME) {
                 val f2 = if (ver >= 3) fh[9].toInt() and 0xFF else 0
                 val skip = when (ver) {
-                    3 -> (f2 and 0xC0) != 0 // сжатие или шифрование — не читаем
+                    3 -> (f2 and 0xC0) != 0 // compression or encryption: we do not read those
                     4 -> (f2 and 0x0C) != 0
                     else -> false
                 }
@@ -260,10 +260,10 @@ object LyricsTags {
                     var body = ch.readAt(pos + hdrLen, size)
                     if (body != null) {
                         var start = 0
-                        if (ver == 3 && (f2 and 0x20) != 0) start += 1 // байт группы
+                        if (ver == 3 && (f2 and 0x20) != 0) start += 1 // group byte
                         if (ver == 4) {
                             if ((f2 and 0x40) != 0) start += 1
-                            if ((f2 and 0x01) != 0) start += 4 // индикатор длины данных
+                            if ((f2 and 0x01) != 0) start += 4 // data length indicator
                         }
                         if (start > 0) body = if (start < body.size) body.copyOfRange(start, body.size) else null
                         val unsync = tagUnsync && ver <= 3 || (ver == 4 && (f2 and 0x02) != 0)
@@ -296,7 +296,7 @@ object LyricsTags {
         if (b.size < 7) return null
         val enc = b[0].toInt() and 0xFF
         val format = b[4].toInt() and 0xFF
-        if (format != 2) return null // метки в MPEG-кадрах без карты кадров не перевести во время
+        if (format != 2) return null // timestamps in MPEG frames cannot be converted to time without a frame map
         val d = termIndex(b, 6, enc)
         if (d < 0) return null
         var pos = d + termLen(enc)
@@ -313,13 +313,13 @@ object LyricsTags {
 
         val lines = ArrayList<LyricLine>()
         if (entries.none { it.second.contains('\n') }) {
-            // Каждая запись — готовая строка
+            // Each entry is a ready-made line
             for ((t, s) in entries) {
                 val x = s.replace("\r", "").trim()
                 if (x.isNotEmpty()) lines += LyricLine(t, x)
             }
         } else {
-            // Записи — слоги/слова, строки разделены переводами строки
+            // Entries are syllables/words, lines are separated by line breaks
             val sb = StringBuilder()
             var start = -1L
             fun flush() {
@@ -348,7 +348,7 @@ object LyricsTags {
     private fun vorbisLyrics(b: ByteArray, startOff: Int): TagLyrics? {
         var p = startOff
         if (p + 4 > b.size) return null
-        p += 4 + leInt(b, p) // производитель
+        p += 4 + leInt(b, p) // producer
         if (p < 0 || p + 4 > b.size) return null
         val count = leInt(b, p)
         p += 4
@@ -432,7 +432,7 @@ object LyricsTags {
 
     // ---------- MP4 / M4A ----------
 
-    /** Ищет атом [type] среди дочерних в диапазоне [start, end); возвращает (начало содержимого, конец). */
+    /** Finds the atom [type] among the children in the range [start, end); returns (content start, end). */
     private fun mp4Find(ch: FileChannel, start: Long, end: Long, type: String): Pair<Long, Long>? {
         var pos = start
         while (pos + 8 <= end) {
@@ -460,7 +460,7 @@ object LyricsTags {
         val moov = mp4Find(ch, 0, size, "moov") ?: return null
         val udta = mp4Find(ch, moov.first, moov.second, "udta") ?: return null
         val meta = mp4Find(ch, udta.first, udta.second, "meta") ?: return null
-        // «meta» у iTunes — полный атом: 4 байта версии/флагов перед дочерними
+        // iTunes "meta" is a full atom: 4 bytes of version/flags before the children
         val first = ch.readAt(meta.first, 4) ?: return null
         val metaStart = if (beInt(first, 0) == 0) meta.first + 4 else meta.first
         val ilst = mp4Find(ch, metaStart, meta.second, "ilst") ?: return null
@@ -474,7 +474,7 @@ object LyricsTags {
     }
 }
 
-/** Загрузка текста песни для трека: .lrc/.txt рядом с файлом и теги. Выбирается лучший вариант: с таймкодами важнее простого. */
+/** Loading song lyrics for a track: .lrc/.txt next to the file, and tags. The best option is chosen: time-coded beats plain. */
 object Lyrics {
     private const val MAX_FILE = 2 * 1024 * 1024
 

@@ -282,7 +282,7 @@
     <string name="cloud_notif_channel">Pobieranie z chmury</string>
     <string name="cloud_notif_title">Pobieranie z %1$s</string>
 
-    <!-- Стемы (ИИ) -->
+    <!-- Stems (AI) -->
     <string name="menu_create_stems">Utwórz stemy</string>
     <string name="stems_title">Utwórz stemy</string>
     <string name="stems_section_title">Stemy (AI)</string>
